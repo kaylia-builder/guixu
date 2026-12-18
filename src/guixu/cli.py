@@ -1,4 +1,4 @@
-"""Offline commands for the Research 001 archive."""
+"""Offline frame accounting and receipt analysis for block 8510."""
 
 import argparse
 import json
@@ -8,12 +8,19 @@ from dataclasses import asdict
 from pathlib import Path
 
 from .archive import verify
-from .protocol import LEAN, SECP
+from .protocol import LEAN, SECP, qty
+from .receipts import analyze
 
 
 def describe(data, rows, index):
     tx, frames, gas, observed, entry_only = rows[index]
     receipt = data["receipts"][index]
+    outcomes = analyze(tx.frames, frames)
+    block_status = receipt.get("status")
+    single_status = data["receipt"].get("status") if index == 33 else None
+    comparison = "UNAVAILABLE"
+    if block_status is not None and single_status is not None:
+        comparison = "MATCH" if qty(block_status) == qty(single_status) else "DIFFERENT"
     return {
         "index": index,
         "hash": "0x" + tx.tx_hash.hex(),
@@ -22,8 +29,10 @@ def describe(data, rows, index):
         "sender": "0x" + tx.sender.hex(),
         "nonce": tx.nonce,
         "proof": {LEAN: "leanSPHINCS", SECP: "secp256k1"}.get(tx.frames[0].target, "other"),
-        "rpc_status_block": receipt.get("status"),
-        "rpc_status_single": data["receipt"].get("status") if index == 33 else None,
+        "rpc_status_block": block_status,
+        "rpc_status_single": single_status,
+        "rpc_status_comparison": comparison,
+        "business_outcome": "UNKNOWN",
         "frames": [
             {
                 "mode": f.mode.name,
@@ -37,14 +46,37 @@ def describe(data, rows, index):
                 "execution": r.execution,
                 "state": r.state,
                 "status": r.status,
+                **asdict(outcome),
             }
-            for f, r in zip(tx.frames, frames, strict=True)
+            for f, r, outcome in zip(tx.frames, frames, outcomes, strict=True)
         ],
         "settlement": asdict(gas),
         "refund_evidence": "entry-only transfer" if entry_only else "unknown (bounded)",
         "computed_gas": gas.total,
         "observed_gas": observed,
         "gas_verdict": gas.verdict(observed),
+    }
+
+
+def summarize(report):
+    batches = [
+        (row["index"], frame["failed_at"])
+        for row in report
+        for i, frame in enumerate(row["frames"])
+        if frame["batch_start"] == i
+    ]
+    return {
+        "atomic_batches": len(batches),
+        "rolled_back_batches": sum(failure is not None for _, failure in batches),
+        "batch_rollback_indices": sorted(
+            {tx for tx, failure in batches if failure is not None}
+        ),
+        "rpc_status_comparisons": sum(
+            row["rpc_status_comparison"] != "UNAVAILABLE" for row in report
+        ),
+        "rpc_status_difference_indices": [
+            row["index"] for row in report if row["rpc_status_comparison"] == "DIFFERENT"
+        ],
     }
 
 
@@ -64,11 +96,18 @@ def main():
         print(f"archive verification failed: {exc}", file=sys.stderr)
         return 1
     if args.command == "verify":
+        summary = summarize(report)
         counts = Counter(item["gas_verdict"] for item in report)
         if args.json:
             print(
                 json.dumps(
-                    {"block": 8510, "roots_verified": True, "transactions": report}, indent=2
+                    {
+                        "block": 8510,
+                        "roots_verified": True,
+                        "receipt_summary": summary,
+                        "transactions": report,
+                    },
+                    indent=2,
                 )
             )
         else:
@@ -86,6 +125,12 @@ def main():
                 print(
                     f"{r['index']:2}  {r['proof']:13} {g['content_bytes']:9,} {value:>12} {r['observed_gas']:10,}   {r['gas_verdict']}"
                 )
+            print(
+                f"Atomic batches: {summary['atomic_batches']} · rolled back: {summary['rolled_back_batches']} · transaction indices: {summary['batch_rollback_indices']}"
+            )
+            print(
+                f"RPC status pairs: {summary['rpc_status_comparisons']} · different at: {summary['rpc_status_difference_indices']}"
+            )
             print("Gas:", dict(counts))
         return 1 if counts["FAIL"] else 2 if counts["INCONCLUSIVE"] else 0
 
@@ -98,17 +143,24 @@ def main():
         print(f"8510 / #{args.index}   {row['proof']}   {row['hash']}")
         print("Signature hash", row["signature_hash"])
         print("Witness hash  ", row["witness_hash"])
-        print("Mode       RLP bytes   Execution   State   Frame status")
-        for f in row["frames"]:
+        print(
+            " #  Mode       RLP bytes   Exec gas   State   Status        Batch   Rollback      Failed at"
+        )
+        for i, f in enumerate(row["frames"]):
+            batch = f["batch_start"] if f["batch_start"] is not None else "-"
+            failure = f["failed_at"] if f["failed_at"] is not None else "-"
             print(
-                f"{f['mode']:9} {f['encoded_bytes']:9,} {f['execution']:11,} {f['state']:7,} {f['status']:14}"
+                f"{i:2}  {f['mode']:9} {f['encoded_bytes']:9,} {f['execution']:10,} {f['state']:7,}   "
+                f"{f['execution_status']:12} {batch:>5}   {f['rollback_scope']:13} {failure}"
             )
         print(
             "Top-level RPC status (display only): block",
             row["rpc_status_block"],
             "/ single",
-            row["rpc_status_single"] or "unavailable",
+            row["rpc_status_single"] or "—",
+            row["rpc_status_comparison"],
         )
+        print("Business outcome: UNKNOWN (no state replay)")
         g = row["settlement"]
         print(
             f"Before refund: {g['intrinsic']:,} intrinsic + {g['frame_execution']:,} execution + {g['state']:,} state = {g['before_refund']:,}"
