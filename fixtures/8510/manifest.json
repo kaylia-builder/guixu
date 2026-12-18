@@ -1,0 +1,89 @@
+{
+  "network": "hegota-devnet-0",
+  "eip8141": "2a8d5a46",
+  "rpc": "https://rpc.hegota-devnet-0.ethpandaops.io/",
+  "files": {
+    "chain.json": {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "eth_chainId",
+        "params": []
+      },
+      "received_at": "2026-12-18T12:07:24.018944+00:00",
+      "sha256": "4d1ffc9af4b71f01d89a9a5acf0cb1d1be3dc6cc15f3d6a3808ccc7ccffb02d9"
+    },
+    "client.json": {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "web3_clientVersion",
+        "params": []
+      },
+      "received_at": "2026-12-18T12:07:24.707843+00:00",
+      "sha256": "7ebb7248110edd75ef81facdd0fb475a2c3452e0502b0dce16c4512256137a6e"
+    },
+    "genesis.json": {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "eth_getBlockByNumber",
+        "params": [
+          "0x0",
+          false
+        ]
+      },
+      "received_at": "2026-12-18T12:07:25.474469+00:00",
+      "sha256": "68bcc6039d82ff2f5e6683a0bc98b18bf61a1a07af363393665e4a56e94e8e96"
+    },
+    "block.json": {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "eth_getBlockByNumber",
+        "params": [
+          "0x213e",
+          true
+        ]
+      },
+      "received_at": "2026-12-18T12:07:26.411523+00:00",
+      "sha256": "8a5c96e387d3609b2caa0e11221620175ff093efe51e192d0802c14248442e3b"
+    },
+    "receipts.json": {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "eth_getBlockReceipts",
+        "params": [
+          "0x213e"
+        ]
+      },
+      "received_at": "2026-12-18T12:07:27.051509+00:00",
+      "sha256": "8c0e40982c46d82e56ccb7ead7e1da8a7b85d28924aef0bfed710d8648375839"
+    },
+    "transaction.json": {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "eth_getTransactionByHash",
+        "params": [
+          "0x07bca45e7307f34a83d773454dc785b63dd924cfd8d74891c34e4300fe92c9da"
+        ]
+      },
+      "received_at": "2026-12-18T12:07:27.745056+00:00",
+      "sha256": "e99ae216ab0a41f614ed0a489618cb1794dc234b637dbfddf8f2c746b5b01d9b"
+    },
+    "receipt.json": {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "eth_getTransactionReceipt",
+        "params": [
+          "0x07bca45e7307f34a83d773454dc785b63dd924cfd8d74891c34e4300fe92c9da"
+        ]
+      },
+      "received_at": "2026-12-18T12:07:28.229799+00:00",
+      "sha256": "600ecbbd285f2beebd79c6711aa15bfd79d9847feb8e8da8d7cec13b233744e4"
+    }
+  }
+}
