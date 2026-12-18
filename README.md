@@ -103,3 +103,59 @@ The CLI expects the fixtures from this checkout. A standalone wheel contains
 only the Python package. Supply `--archive` when running outside the repository.
 
 [Execution test release](https://github.com/ethereum/execution-specs/releases/tag/tests-hegota-devnet%40v0.1.0) · [Account access pricing](https://eips.ethereum.org/EIPS/eip-8038) · [MIT license for GUIXU code](LICENSE)
+
+## R02 · Compare clients
+
+Run `uv run --no-sync guixu clients` or append `--json`. The default input is
+[fixtures/clients](fixtures/clients). Each client returned the same 34 transaction
+hashes, typed receipts, gas totals, block log bloom and reported state root for
+block 8,510. All three indicate batch rollbacks at indices 5, 18 and 32.
+The state root is compared as reported. GUIXU does not rerun the block.
+
+| Client | Build | Single #33 status | Top-level logs |
+| --- | --- | --- | --- |
+| Erigon | 3.10.0-dev-a1099094 | 1 | 1 |
+| Geth | v1.17.12-unstable-189a6185-20261217 | 1 | 1 |
+| Nimbus | v0.4.5-26a0bc8a | 1 | 1 |
+
+The public eRPC gateway routed each capture to a specific upstream on
+2026-12-18 UTC. The capture checks the returned upstream hostname and cache
+MISS on every request and brackets the reads with matching client versions.
+These identifiers come from one gateway. The original mixed-route sample
+remains unattributed. None of the three routed captures reproduced its single
+receipt's status 0 and empty top-level logs. Geth omitted empty nonceKeys and
+empty frame targets. Decoding those defaults yields matching hashes and roots.
+
+To repeat while these routes are live, use a fresh parent directory and run
+`python scripts/capture.py <parent>/geth --client geth` for each of `geth`,
+`erigon` and `nimbus`, substituting the same name twice. Then run
+`guixu clients --archive <parent>`. Existing directories are never overwritten.
+
+## R03 · Replay SDK calls
+
+With Node.js 22+ and npm, run from the checkout root.
+
+```sh
+npm --prefix sdk ci --ignore-scripts --no-audit --no-fund
+npm --prefix sdk test
+node sdk/replay.mjs
+node sdk/replay.mjs --json
+```
+
+The [offline harness](sdk/replay.mjs) uses ethers BrowserProvider and viem
+createPublicClient with an in-memory EIP-1193 transport. It feeds each SDK
+34 block-extracted transaction/receipt pairs per client through the single-item
+getTransaction and getTransactionReceipt actions. Four additional single-item
+responses for #33 cover the three backends and the original archive.
+That gives 106 pairs per SDK across 34 distinct transactions.
+
+| SDK | Transaction parsing | Receipt parsing |
+| --- | --- | --- |
+| ethers 6.17.0 | 0/106. Missing r on Erigon and Geth, invalid gasLimit on Nimbus and the original input | 106/106. Omits frameReceipts and payer |
+| viem 2.58.14 | 106/106. Preserves frames and typeHex 0x6, leaves the named type undefined | 106/106. Preserves frameReceipts and payer |
+
+The regression tests expect these observed limitations. A green test run
+does not certify full type-6 support. Both SDKs follow the supplied top-level
+status, including the older #33 response. Inspect frame statuses and rollback
+scope before interpreting business effects. Signing and broadcasting are outside
+this replay.

@@ -63,7 +63,8 @@ class Frame:
         frame = cls(
             Mode(qty(obj["mode"])),
             qty(obj["flags"]),
-            None if obj["target"] is None else raw(obj["target"], 20),
+            # Geth omits the empty target. Zero addresses still encode as 20 bytes.
+            None if obj.get("target") is None else raw(obj["target"], 20),
             qty(field(obj, "executionGas", "gasLimit")),
             qty(field(obj, "stateGas", "stateGasLimit")),
             qty(obj["value"]),
@@ -108,7 +109,12 @@ class Transaction:
 
     @classmethod
     def parse(cls, obj):
-        if qty(obj["type"]) != 6 or qty(obj["chainId"]) != CHAIN or obj["nonceKeys"] != []:
+        # The pinned profile requires empty nonceKeys. Geth omits this empty list.
+        if (
+            qty(obj["type"]) != 6
+            or qty(obj["chainId"]) != CHAIN
+            or obj.get("nonceKeys", []) != []
+        ):
             raise ValueError("expected hegota-devnet-0 type 6 with empty nonceKeys")
         if not isinstance(obj["frames"], list) or not 1 <= len(obj["frames"]) <= 64:
             raise ValueError("invalid frame count")

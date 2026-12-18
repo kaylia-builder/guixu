@@ -8,6 +8,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from .archive import verify
+from .clients import client_report, print_clients
 from .compare import compare, read_receipt, render
 from .protocol import LEAN, SECP, qty
 from .receipts import analyze
@@ -83,8 +84,10 @@ def summarize(report):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("verify", "inspect", "compare"))
-    parser.add_argument("--archive", type=Path, default=Path("fixtures/8510"))
+    parser.add_argument("command", choices=("verify", "inspect", "compare", "clients"))
+    parser.add_argument(
+        "--archive", type=Path, help="archive folder, or parent of client archives for clients"
+    )
     parser.add_argument(
         "--index",
         type=int,
@@ -101,7 +104,14 @@ def main():
             "only index 33 has an archived single receipt, supply --against for other indices"
         )
     try:
-        data, rows = verify(args.archive)
+        if args.command == "clients":
+            results = client_report(args.archive or Path("fixtures/clients"))
+            if args.json:
+                print(json.dumps(results, indent=2))
+            else:
+                print_clients(results)
+            return 0
+        data, rows = verify(args.archive or Path("fixtures/8510"))
         if args.command == "compare":
             if not 0 <= args.index < len(rows):
                 parser.error("index outside archived block")

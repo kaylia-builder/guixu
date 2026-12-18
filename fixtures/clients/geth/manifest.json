@@ -1,0 +1,115 @@
+{
+  "network": "hegota-devnet-0",
+  "eip8141": "2a8d5a46",
+  "rpc": "https://rpc.hegota-devnet-0.ethpandaops.io/",
+  "files": {
+    "client.json": {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "web3_clientVersion",
+        "params": []
+      },
+      "upstream_host": "rpc-lighthouse-geth-1.srv.hegota-devnet-0.ethpandaops.io",
+      "cache": "MISS",
+      "received_at": "2026-12-18T13:54:37.732680+00:00",
+      "sha256": "931a4679aed63c5c544f9e52404ed62af23023a28db998b1bf15a9c50f103ed7"
+    },
+    "chain.json": {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "eth_chainId",
+        "params": []
+      },
+      "upstream_host": "rpc-lighthouse-geth-1.srv.hegota-devnet-0.ethpandaops.io",
+      "cache": "MISS",
+      "received_at": "2026-12-18T13:54:38.287463+00:00",
+      "sha256": "4d1ffc9af4b71f01d89a9a5acf0cb1d1be3dc6cc15f3d6a3808ccc7ccffb02d9"
+    },
+    "genesis.json": {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "eth_getBlockByNumber",
+        "params": [
+          "0x0",
+          false
+        ]
+      },
+      "upstream_host": "rpc-lighthouse-geth-1.srv.hegota-devnet-0.ethpandaops.io",
+      "cache": "MISS",
+      "received_at": "2026-12-18T13:54:38.832249+00:00",
+      "sha256": "28405e5d10cf0b4a5c06b9716aae51d431e276ded6f7814b4f3b01be368c923b"
+    },
+    "block.json": {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "eth_getBlockByNumber",
+        "params": [
+          "0x213e",
+          true
+        ]
+      },
+      "upstream_host": "rpc-lighthouse-geth-1.srv.hegota-devnet-0.ethpandaops.io",
+      "cache": "MISS",
+      "received_at": "2026-12-18T13:54:39.862660+00:00",
+      "sha256": "3370f82a7f76ca8edc788f07fbb1dc4a70a63e1236dd8328f5ffd95fd0dcc5ce"
+    },
+    "receipts.json": {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "eth_getBlockReceipts",
+        "params": [
+          "0x213e"
+        ]
+      },
+      "upstream_host": "rpc-lighthouse-geth-1.srv.hegota-devnet-0.ethpandaops.io",
+      "cache": "MISS",
+      "received_at": "2026-12-18T13:54:40.552799+00:00",
+      "sha256": "ff9af24d2bf26a702bafb27d141bd5807a17f423daa1d42bf89b8ab86911a45e"
+    },
+    "transaction.json": {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "eth_getTransactionByHash",
+        "params": [
+          "0x07bca45e7307f34a83d773454dc785b63dd924cfd8d74891c34e4300fe92c9da"
+        ]
+      },
+      "upstream_host": "rpc-lighthouse-geth-1.srv.hegota-devnet-0.ethpandaops.io",
+      "cache": "MISS",
+      "received_at": "2026-12-18T13:54:42.037938+00:00",
+      "sha256": "b77bc572f1610b1fb5dcb4e5f1c7a2997662125c6323b851065448816382298b"
+    },
+    "receipt.json": {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "eth_getTransactionReceipt",
+        "params": [
+          "0x07bca45e7307f34a83d773454dc785b63dd924cfd8d74891c34e4300fe92c9da"
+        ]
+      },
+      "upstream_host": "rpc-lighthouse-geth-1.srv.hegota-devnet-0.ethpandaops.io",
+      "cache": "MISS",
+      "received_at": "2026-12-18T13:54:43.056962+00:00",
+      "sha256": "8e79fc11d93c58d1f56747ddbf2afd732d2155818992659ed8b7a0a1c4983631"
+    },
+    "client-end.json": {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "web3_clientVersion",
+        "params": []
+      },
+      "upstream_host": "rpc-lighthouse-geth-1.srv.hegota-devnet-0.ethpandaops.io",
+      "cache": "MISS",
+      "received_at": "2026-12-18T13:54:43.655322+00:00",
+      "sha256": "931a4679aed63c5c544f9e52404ed62af23023a28db998b1bf15a9c50f103ed7"
+    }
+  }
+}

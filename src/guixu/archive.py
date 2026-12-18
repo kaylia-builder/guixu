@@ -29,7 +29,10 @@ def load(folder: Path):
         "profile mismatch",
     )
     results = {}
-    for key in ("chain", "genesis", "block", "receipts", "client", "transaction", "receipt"):
+    keys = ["chain", "genesis", "block", "receipts", "client", "transaction", "receipt"]
+    if "client-end.json" in manifest["files"]:
+        keys.append("client-end")
+    for key in keys:
         name = key + ".json"
         data = (folder / name).read_bytes()
         record = manifest["files"][name]

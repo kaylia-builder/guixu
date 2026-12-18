@@ -1,0 +1,14 @@
+{
+  "name": "guixu-sdk-replay",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "replay": "node replay.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "ethers": "6.17.0",
+    "viem": "2.58.14"
+  }
+}
