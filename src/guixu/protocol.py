@@ -154,6 +154,28 @@ class Transaction:
         return digest(TYPE + rlp.encode([self.signature_hash, self.witness_hash]))
 
 
+def parse_logs(logs):
+    """Keep the ordered log payload. RPC indexing metadata is outside the receipt."""
+    if not isinstance(logs, list):
+        raise ValueError("expected log array")
+    return [
+        [raw(log["address"], 20), [raw(t, 32) for t in log["topics"]], raw(log["data"])]
+        for log in logs
+    ]
+
+
+def logs_bloom(logs) -> int:
+    """Ethereum 2048-bit bloom over addresses and indexed topics."""
+    bloom = 0
+    for address, topics, _ in logs:
+        for item in (address, *topics):
+            hashed = digest(item)
+            for start in (0, 2, 4):
+                bit = int.from_bytes(hashed[start : start + 2], "big") & 0x7FF
+                bloom |= 1 << bit
+    return bloom
+
+
 @dataclass(frozen=True)
 class FrameReceipt:
     status: int
@@ -166,10 +188,7 @@ class FrameReceipt:
         status = qty(obj["status"])
         if status not in (0, 1, 2):
             raise ValueError("invalid frame status")
-        logs = [
-            [raw(log["address"], 20), [raw(t, 32) for t in log["topics"]], raw(log["data"])]
-            for log in obj["logs"]
-        ]
+        logs = parse_logs(obj["logs"])
         execution = qty(field(obj, "executionGasUsed", "gasUsed"))
         state = qty(obj["stateGasUsed"])
         if status == 2 and (execution or state or logs):

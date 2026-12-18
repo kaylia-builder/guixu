@@ -8,6 +8,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from .archive import verify
+from .compare import compare, read_receipt, render
 from .protocol import LEAN, SECP, qty
 from .receipts import analyze
 
@@ -82,18 +83,38 @@ def summarize(report):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("verify", "inspect"))
+    parser.add_argument("command", choices=("verify", "inspect", "compare"))
     parser.add_argument("--archive", type=Path, default=Path("fixtures/8510"))
     parser.add_argument(
-        "--index", type=int, default=33, help="zero-based transaction index for inspect"
+        "--index",
+        type=int,
+        default=33,
+        help="zero-based transaction index for inspect or compare",
     )
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--against", type=Path, help="candidate receipt JSON for compare")
     args = parser.parse_args()
+    if args.against and args.command != "compare":
+        parser.error("--against requires compare")
+    if args.command == "compare" and args.index != 33 and not args.against:
+        parser.error(
+            "only index 33 has an archived single receipt, supply --against for other indices"
+        )
     try:
         data, rows = verify(args.archive)
+        if args.command == "compare":
+            if not 0 <= args.index < len(rows):
+                parser.error("index outside archived block")
+            candidate = read_receipt(args.against) if args.against else data["receipt"]
+            comparison = compare(data["receipts"][args.index], candidate)
+            if args.json:
+                print(json.dumps(comparison, indent=2))
+            else:
+                render(comparison)
+            return 0 if comparison["receipt_bytes_equal"] else 1
         report = [describe(data, rows, i) for i in range(len(rows))]
     except (OSError, ValueError, KeyError, TypeError, IndexError, OverflowError) as exc:
-        print(f"archive verification failed: {exc}", file=sys.stderr)
+        print(f"{args.command} failed: {exc}", file=sys.stderr)
         return 1
     if args.command == "verify":
         summary = summarize(report)

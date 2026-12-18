@@ -8,7 +8,7 @@ import rlp
 from trie import HexaryTrie
 
 from .gas import entry_only_transfer, settle
-from .protocol import CHAIN, FrameReceipt, Transaction, encode_receipt, qty, raw
+from .protocol import CHAIN, FrameReceipt, Transaction, encode_receipt, logs_bloom, qty, raw
 
 GENESIS = "0x5007c225d6a8656c8d3e01ec3cfa9823490b8df1f5e3835999162d7bfc48a758"
 BLOCK = "0xe804329ace03fbc00976dff7ce0e5d1142fe95dc8a770f322bfca0d0e70c6e68"
@@ -76,9 +76,11 @@ def verify(folder: Path):
     tx_trie, receipt_trie = HexaryTrie({}), HexaryTrie({})
     rows = []
     cumulative = 0
+    bloom = 0
     pairs = zip(block["transactions"], data["receipts"], strict=True)
     for i, (obj, receipt) in enumerate(pairs):
         tx, frames = parse_pair(obj, receipt, i)
+        bloom |= logs_bloom(log for frame in frames for log in frame.logs)
         key = rlp.encode(i)
         tx_trie[key] = tx.encode()
         receipt_trie[key] = encode_receipt(receipt, frames)
@@ -90,6 +92,9 @@ def verify(folder: Path):
             cumulative == qty(receipt["cumulativeGasUsed"]), f"cumulative gas mismatch at {i}"
         )
         rows.append((tx, frames, gas, observed, entry_only))
+    check(
+        bloom.to_bytes(256, "big") == raw(block["logsBloom"], 256), "block logs bloom mismatch"
+    )
     check(cumulative == qty(block["gasUsed"]), "block gas mismatch")
     check(
         tx_trie.root_hash == raw(block["transactionsRoot"]) == raw(TX_ROOT),

@@ -25,6 +25,24 @@ with frame statuses 1, 0, 2. Add `--json` to either command to export
 machine-readable output. Exit 0 means all requested checks passed, 1 means
 a mismatch or invalid archive, and 2 means an inconclusive calculation or CLI usage error.
 
+## Compare RPC receipts offline
+
+```sh
+uv run --no-sync guixu compare
+uv run --no-sync guixu compare --index 33 --against fixtures/8510/receipt.json --json
+```
+
+The first command compares the archived block and single receipt for index 33.
+For any index in this block, pass a receipt object or a single JSON-RPC response
+with `--against`. The block and transaction identities must match. Exit 0 means
+the typed receipt bytes match, even if RPC fields differ. Exit 1 indicates a
+payload mismatch or invalid input. Missing optional RPC fields display as unknown.
+
+In this capture the single response exposes no top-level logs and a zero bloom,
+while the block response exposes one log. Both carry the same log inside frame 2.
+GUIXU compares ordered log payloads, ignoring provider indexing metadata, and
+rebuilds the block bloom from frame logs. See the [receipt and log rules](https://github.com/ethereum/EIPs/blob/2a8d5a46/EIPS/eip-8141.md#receipt-encoding).
+
 ## What is checked
 
 1. [Archive](src/guixu/archive.py) checks the raw response SHA-256 digests,
