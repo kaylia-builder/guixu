@@ -1,5 +1,30 @@
 # GUIXU · 归墟
 
+**[第二阶段 · 本地抗量子迁移实验](MIGRATION.zh.md)** · `guixu migrate-local --help`
+
+Create a temporary test account, deploy the EELS test wallet, switch its
+authorization to leanSPHINCS and verify transfers and rollback in Bogota.
+The experiment accepts no wallet, signing key or RPC endpoint.
+
+**[主网单账户还原与实测结果](RESTORE.zh.md)** · `guixu restore --help`
+
+Restore one public mainnet account into an isolated Hegotá state test. Verify
+the account proof, balance, nonce, code and selected slots at one block.
+No signing or transaction execution. This does not simulate a wallet migration.
+
+**[合约状态离线复查](RESTORE.zh.md#合约状态离线复查)** · `guixu portfolio --help`
+
+Replay a saved list of contract calls in Bogota using proven accounts, code
+and storage. Missing data fails the check. The command does not discover assets.
+
+**[主网分叉与 L2 对照](RESTORE.zh.md#主网分叉与-l2-对照)** · `guixu fork --help`
+
+Compare RPC and Anvil reads on Ethereum, Arbitrum One, Base or OP Mainnet.
+On Ethereum, Bogota fetches missing accounts and slots from the fork, then
+replays the queries offline after proof verification.
+
+## Original archive
+
 Offline analysis of 34 real frame transactions in **hegota-devnet-0 block 8,510**.
 The archive contains 15 leanSPHINCS and 19 secp256k1 transactions. The first
 exercise is to explain why a proof frame billed at 21,300 gas appeared in

@@ -1,7 +1,9 @@
-"""Offline frame accounting and receipt analysis for block 8510."""
+"""Verify archived frames or restore one Ethereum mainnet account locally."""
 
 import argparse
 import json
+import os
+import subprocess
 import sys
 from collections import Counter
 from dataclasses import asdict
@@ -82,9 +84,222 @@ def summarize(report):
     }
 
 
+def restore_command(argv):
+    from .mainnet import capture
+    from .sandbox import engine_path, restore
+
+    parser = argparse.ArgumentParser(
+        prog="guixu restore",
+        description="Verify a single account and import it into Bogota without transactions.",
+    )
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("address", nargs="?", help="public mainnet address")
+    source.add_argument("--snapshot", type=Path, help="verify a saved snapshot offline")
+    parser.add_argument("--rpc", help="read-only mainnet endpoint (or GUIXU_RPC_URL)")
+    parser.add_argument("--block", help="mainnet block number, defaults to finalized")
+    parser.add_argument(
+        "--slot", action="append", help="storage slot, decimal or 0x, repeatable"
+    )
+    parser.add_argument("--expect-hash", help="independently sourced block hash")
+    parser.add_argument("--evm", type=Path, help="path to the Hegotá ethereum-spec-evm")
+    parser.add_argument(
+        "--out", required=True, type=Path, help="new directory for proof and state"
+    )
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args(argv)
+    if args.snapshot and (args.rpc or args.block or args.slot):
+        parser.error("--snapshot cannot be combined with live RPC options")
+    url = args.rpc or os.getenv("GUIXU_RPC_URL")
+    if not args.snapshot and not url:
+        parser.error("provide --rpc or GUIXU_RPC_URL for a live address")
+    try:
+        if args.out.exists():
+            raise ValueError("choose a new output directory")
+        engine = engine_path(args.evm)
+        if args.snapshot:
+            snapshot = json.loads(args.snapshot.read_text())
+        else:
+            snapshot = capture(
+                url, args.address, args.block or "finalized", args.slot or [], args.expect_hash
+            )
+        report = restore(snapshot, engine, args.out, args.expect_hash)
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        IndexError,
+        OverflowError,
+        AttributeError,
+    ) as exc:
+        print(f"restore failed: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(report, indent=2))
+    else:
+        print(f"Mainnet #{report['block']} · {report['address']} → Bogota")
+        print(
+            f"{report['status']} · {report['balance_wei']} wei · nonce {report['nonce']} · "
+            f"code {report['code_bytes']} bytes · {len(report['verified_slots'])} slots"
+        )
+        if not report["storage_complete"]:
+            print("PARTIAL storage: only the requested slots were restored.")
+        if report["delegate_not_loaded"]:
+            print("Delegate not loaded:", report["delegate_not_loaded"])
+        if not report["expected_hash_checked"]:
+            print("Block hash from snapshot or RPC, no independent hash supplied.")
+        print("Single account only. No dependent contracts or transactions executed.")
+        print(args.out / "report.json")
+    return 0
+
+
+def print_unknown_balances(report):
+    for row in report["checks"]:
+        info = row.get("balance_check")
+        if info and info["balance_raw"] is None:
+            print(f"{row['to']} · {info['reason']} · balance unknown")
+
+
+def portfolio_command(argv):
+    from .portfolio import replay
+
+    parser = argparse.ArgumentParser(
+        prog="guixu portfolio",
+        description="Replay the listed contract queries in a saved proof bundle offline.",
+    )
+    parser.add_argument("bundle", type=Path)
+    parser.add_argument("--expect-hash", required=True, help="independent mainnet block hash")
+    parser.add_argument("--out", required=True, type=Path, help="new output directory")
+    parser.add_argument(
+        "--eels-python", type=Path, default=Path(".guixu/eels/.venv/bin/python")
+    )
+    args = parser.parse_args(argv)
+    try:
+        report = replay(args.bundle, args.expect_hash, args.eels_python, args.out)
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        IndexError,
+        OverflowError,
+        AttributeError,
+    ) as exc:
+        print(f"portfolio failed: {exc}", file=sys.stderr)
+        return 1
+    print(f"Mainnet #{report['block']} · {report['address']} → Bogota")
+    print(
+        f"Listed calls only · {report['matched']} matched · "
+        f"{report['mismatched']} mismatched · {report['unverified']} unverified"
+    )
+    print_unknown_balances(report)
+    print(args.out / "report.json")
+    if report["mismatched"]:
+        return 1
+    return 3 if report["unverified"] else 0
+
+
+def fork_command(argv):
+    from .fork import run_fork
+
+    parser = argparse.ArgumentParser(
+        prog="guixu fork",
+        description="Compare pinned RPC reads with an ephemeral Anvil fork. Mainnet adds verified Bogota replay.",
+    )
+    parser.add_argument("address", help="public address")
+    parser.add_argument("--chain-id", required=True, type=int, choices=(1, 10, 8453, 42161))
+    parser.add_argument("--rpc", required=True, help="public RPC URL passed to Anvil")
+    parser.add_argument("--proof-rpc", help="optional eth_getProof provider for mainnet")
+    parser.add_argument("--block", required=True, type=int)
+    parser.add_argument("--expect-hash", required=True)
+    parser.add_argument(
+        "--plan", type=Path, help="replace the built-in calls with a chain-specific JSON list"
+    )
+    parser.add_argument("--out", required=True, type=Path, help="new output directory")
+    parser.add_argument(
+        "--eels-python", type=Path, default=Path(".guixu/eels/.venv/bin/python")
+    )
+    args = parser.parse_args(argv)
+    if args.proof_rpc and args.chain_id != 1:
+        parser.error("--proof-rpc is only supported for chain 1")
+    try:
+        report = run_fork(
+            args.rpc,
+            args.chain_id,
+            args.address,
+            args.plan,
+            args.block,
+            args.expect_hash,
+            args.eels_python,
+            args.out,
+            args.proof_rpc,
+        )
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        IndexError,
+        OverflowError,
+        AttributeError,
+    ) as exc:
+        print(f"fork failed: {exc}", file=sys.stderr)
+        return 1
+    print(
+        f"Chain {args.chain_id} · #{args.block} · RPC + Anvil"
+        + (" + verified Bogota" if report["bogota"] else " · EVM getters only")
+    )
+    print(
+        f"Account matched · {report['matched']} calls matched · "
+        f"{report['mismatched']} mismatched · {report['unverified']} unverified"
+    )
+    print_unknown_balances(report)
+    print(args.out / "fork.json")
+    if report["mismatched"]:
+        return 1
+    return 3 if report["unverified"] else 0
+
+
+def migration_command(argv):
+    from .migration import run
+
+    parser = argparse.ArgumentParser(
+        prog="guixu migrate-local",
+        description="Test a fresh local EOA switching to leanSPHINCS in Bogota. No network.",
+    )
+    parser.add_argument("--out", type=Path, required=True, help="new result directory")
+    args = parser.parse_args(argv)
+    try:
+        report = run(args.out)
+    except (
+        ValueError,
+        OSError,
+        KeyError,
+        IndexError,
+        TypeError,
+        subprocess.SubprocessError,
+    ) as exc:
+        print(f"migration failed: {exc}", file=sys.stderr)
+        return 1
+    print(f"PASS · local chain {report['chain']} · {report['address']}")
+    print("leanSPHINCS sent 0.01 test ETH. Old key and unrelated PQ key rejected.")
+    print("Atomic rollback, delegation controls and balances verified.")
+    print(args.out / "migration.json")
+    return 0
+
+
 def main():
+    if sys.argv[1:2] == ["migrate-local"]:
+        return migration_command(sys.argv[2:])
+    if sys.argv[1:2] == ["fork"]:
+        return fork_command(sys.argv[2:])
+    if sys.argv[1:2] == ["portfolio"]:
+        return portfolio_command(sys.argv[2:])
+    if sys.argv[1:2] == ["restore"]:
+        return restore_command(sys.argv[2:])
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=("verify", "inspect", "compare", "clients"))
+    parser.epilog = "See also restore, portfolio, fork and migrate-local. Use --help on each."
     parser.add_argument(
         "--archive", type=Path, help="archive folder, or parent of client archives for clients"
     )

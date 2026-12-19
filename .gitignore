@@ -11,3 +11,6 @@ dist/
 .env*
 
 node_modules/
+
+# Local execution sandbox and snapshots
+.guixu/

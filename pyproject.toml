@@ -5,7 +5,7 @@ build-backend = "uv_build"
 [project]
 name = "guixu"
 version = "0.0.1"
-description = "Offline Ethereum frame transaction research for Hegotá devnet-0"
+description = "Ethereum account snapshots and offline Hegotá frame analysis"
 readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"
