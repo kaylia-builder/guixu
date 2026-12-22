@@ -1,6 +1,8 @@
 """Read a mainnet account at one block and verify its EIP-1186 proofs."""
 
 import json
+from contextlib import nullcontext
+from threading import Lock
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
@@ -20,6 +22,13 @@ class CallReverted(ValueError):
         self.data = data
 
 
+_PROOF_LOCK = Lock()
+
+
+class RPCFailure(ValueError):
+    """Only locally generated diagnostics may reach the page."""
+
+
 def rpc(url, method, *params):
     """Do not persist the endpoint or print provider keys on transport errors."""
     if urlsplit(url).scheme not in ("http", "https"):
@@ -30,14 +39,19 @@ def rpc(url, method, *params):
         {"Content-Type": "application/json", "User-Agent": "guixu/0.0.1"},
     )
     try:
-        with urlopen(request, timeout=45) as response:
+        with (
+            _PROOF_LOCK if method == "eth_getProof" else nullcontext(),
+            urlopen(request, timeout=45) as response,
+        ):
             data = json.load(response)
     except HTTPError as exc:
-        raise ValueError(f"{method}: HTTP {exc.code}") from exc
-    except (OSError, ValueError) as exc:
-        raise ValueError(f"{method}: RPC unavailable or invalid response") from exc
+        raise RPCFailure(f"{method}: HTTP {exc.code}") from exc
+    except OSError as exc:
+        raise RPCFailure(f"{method} 网络连接失败或超时") from exc
+    except ValueError as exc:
+        raise RPCFailure(f"{method} 响应无法解析") from exc
     if not isinstance(data, dict) or data.get("id") != 1 or data.get("jsonrpc") != "2.0":
-        raise ValueError(f"{method}: invalid JSON-RPC envelope")
+        raise RPCFailure(f"{method} JSON-RPC 响应格式错误")
     error = data.get("error")
     if (
         method == "eth_call"
@@ -46,8 +60,28 @@ def rpc(url, method, *params):
         and isinstance(error.get("data"), str)
     ):
         raise CallReverted(error["data"])
-    if error or data.get("result") is None:
-        raise ValueError(f"{method} failed at pinned block. Check RPC support and history.")
+    if "error" in data:
+        code = error.get("code") if isinstance(error, dict) else None
+        message = str(error.get("message", "")).lower() if isinstance(error, dict) else ""
+        label = "节点拒绝请求，原因未确定"
+        if code == -32601:
+            label = "节点不支持该方法"
+        elif code == -32602:
+            label = "节点拒绝参数，请检查调用格式及区块标签支持"
+        elif any(
+            x in message
+            for x in (
+                "header not found",
+                "block not found",
+                "missing trie node",
+                "historical state",
+                "not canonical",
+            )
+        ):
+            label = "节点报告区块或历史状态不可用"
+        raise RPCFailure(f"{method} {label} ({code if type(code) is int else '未知'})")
+    if data.get("result") is None:
+        raise RPCFailure(f"{method} 节点返回空结果")
     return data["result"]
 
 
@@ -86,7 +120,7 @@ def verify_header(header, expected_hash=None):
         raise ValueError("block differs from expected hash")
 
 
-def capture(url, address, block, slots, expected_hash=None):
+def capture(url, address, block, slots, expected_hash=None, proof_reader=None):
     raw(address, 20)
     address = address.lower()
     keys = sorted({word(s) for s in slots})
@@ -107,7 +141,7 @@ def capture(url, address, block, slots, expected_hash=None):
         "chainId": 1,
         "header": header,
         "address": address,
-        "proof": read("eth_getProof", keys),
+        "proof": (proof_reader or rpc)(url, "eth_getProof", address, keys, ref),
         "balance": read("eth_getBalance"),
         "nonce": read("eth_getTransactionCount"),
         "code": read("eth_getCode"),

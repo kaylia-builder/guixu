@@ -1,10 +1,43 @@
 # GUIXU · 归墟
 
+## Local web rehearsal
+
+**[中文上手与验收指南](P1.zh.md)** · [Open the local app](http://127.0.0.1:8765/)
+
+After [setup](RESTORE.zh.md#新环境安装), run `.venv/bin/python -m guixu.web --open`
+from the repository root. On a configured Mac you can also use the
+[Finder launcher](MIGRATION.zh.md#网页版测试账户预演). The service only listens on loopback.
+
+* For an offline walkthrough, choose **ERC-721 #1123 · 单枚授权** under **数据来源**.
+  Verify the historical proofs first, then explicitly assume old-key authorization
+  to simulate a switch, transfers, revocation and rollback on local chain 31337.
+* For current mainnet state, enter a **public Ethereum address**. Submitting it
+  shares the address and network origin with the selected RPC provider. Discovery
+  checks common contracts and recent events and verifies up to six additional
+  groups. Unlisted balances and approvals remain unknown.
+* **测试账户** runs a separate experiment with a new test wallet. Public snapshots
+  expire after 10 minutes. Finished test jobs expire after 30 minutes. Save HTML
+  and JSON locally to keep the evidence.
+
+No real wallet key or signature is required. Nothing is broadcast. Results depend
+on a single provider's block header, the proven state subset and an experimental
+wallet. Simulated calls as an approved operator do not prove control or access
+through Permit2 or a marketplace.
+
 **[第二阶段 · 本地抗量子迁移实验](MIGRATION.zh.md)** · `guixu migrate-local --help`
 
 Create a temporary test account, deploy the EELS test wallet, switch its
 authorization to leanSPHINCS and verify transfers and rollback in Bogota.
 The experiment accepts no wallet, signing key or RPC endpoint.
+After [setup](RESTORE.zh.md#新环境安装), run `.venv/bin/guixu migrate-local`
+or double-click `归墟测试预演.command` on macOS. Each run writes a new
+offline Chinese HTML report and its JSON evidence under `.guixu/reports/`.
+
+**[指定主网快照的条件预演](MIGRATION.zh.md#指定快照的条件预演)** · `guixu rehearse-snapshot --help`
+
+A separate local experiment requires the private block 26667367 bundle.
+Old-key authorization is assumed. It checks two independent native transfers
+and replays listed read-only calls after migration. Nothing is broadcast.
 
 **[主网单账户还原与实测结果](RESTORE.zh.md)** · `guixu restore --help`
 

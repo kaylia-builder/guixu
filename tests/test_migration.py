@@ -63,3 +63,56 @@ def test_invalid_result_rejected(report, name, key, value):
 def test_preserve_existing_output(tmp_path):
     with pytest.raises(ValueError, match="new output"):
         run(tmp_path)
+
+
+def test_cli_can_run_without_a_directory_and_print_the_report(tmp_path, monkeypatch, capsys):
+    from guixu import cli
+
+    if not (ROOT / ".guixu/eels/.venv/bin/ethereum-spec-evm").is_file():
+        pytest.skip("run scripts/setup_eels.sh")
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".guixu").mkdir()
+    (tmp_path / ".guixu/eels").symlink_to(ROOT / ".guixu/eels")
+    assert cli.migration_command([]) == 0
+    output = capsys.readouterr().out
+    [page] = (tmp_path / ".guixu/reports").glob("*/report.html")
+    assert str(page.relative_to(tmp_path)) in output
+    data = json.loads(page.with_name("migration.json").read_text())
+    steps = {s["name"]: s for s in data["steps"]}
+    html = page.read_text()
+    assert data["address"] in html and data["recipient"] in html
+    assert "0.01" in html and "leanSPHINCS" in html and "回滚" in html
+    assert 'href="migration.json"' in html
+    assert steps["pq_transfer"]["transaction_hash"] in html
+    # Exclude all independent authorization and rollback probes.
+    total_fee = 10**19 - 2 * AMOUNT - steps["pq_transfer"]["after"]["balance_wei"]
+    assert f"{total_fee:,} wei" in html
+    for field in ("secretKey", "seed", "private_key", "secret_key", "<script"):
+        assert field not in html
+
+
+def test_launcher_does_not_open_an_old_report_on_failure(tmp_path):
+    import subprocess
+
+    launcher = ROOT / "归墟测试预演.command"
+    assert launcher.is_file()
+    # A clean checkout must give setup guidance, without running a browser.
+    script = tmp_path / launcher.name
+    script.write_bytes(launcher.read_bytes())
+    result = subprocess.run(["/bin/sh", script], cwd=tmp_path.parent, capture_output=True)
+    assert result.returncode != 0
+    assert b"setup_eels.sh" in result.stderr
+    assert not (tmp_path / ".guixu").exists()
+
+
+def test_cost_calibration_tracks_the_checked_eels_wallet(report):
+    from guixu import costs
+
+    steps = {s["name"]: s for s in report["steps"]}
+    assert report["revision"] == costs.REFERENCE_REVISION
+    assert report["chain"] == 31337
+    for key, name in costs.REFERENCE_STEPS.items():
+        row = steps[name]
+        assert costs.REFERENCE_GAS[key] == row["gas"]
+        assert row["receipts"] == 1
+        assert row["sponsor_after"] == row["sponsor_before"]

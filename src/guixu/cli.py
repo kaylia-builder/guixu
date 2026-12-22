@@ -7,6 +7,7 @@ import subprocess
 import sys
 from collections import Counter
 from dataclasses import asdict
+from datetime import UTC, datetime
 from pathlib import Path
 
 from .archive import verify
@@ -267,8 +268,12 @@ def migration_command(argv):
         prog="guixu migrate-local",
         description="Test a fresh local EOA switching to leanSPHINCS in Bogota. No network.",
     )
-    parser.add_argument("--out", type=Path, required=True, help="new result directory")
+    parser.add_argument(
+        "--out", type=Path, help="new directory (default .guixu/reports/<UTC run>)"
+    )
     args = parser.parse_args(argv)
+    if args.out is None:
+        args.out = Path(".guixu/reports") / datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
     try:
         report = run(args.out)
     except (
@@ -285,10 +290,95 @@ def migration_command(argv):
     print("leanSPHINCS sent 0.01 test ETH. Old key and unrelated PQ key rejected.")
     print("Atomic rollback, delegation controls and balances verified.")
     print(args.out / "migration.json")
+    print(args.out / "report.html")
     return 0
 
 
+def snapshot_command(argv):
+    from .sandbox import engine_path
+    from .snapshot import check_snapshot
+
+    parser = argparse.ArgumentParser(
+        prog="guixu check-snapshot", description="Check a pinned wallet in EELS offline."
+    )
+    parser.add_argument("source", type=Path, help="proof bundle directory or wallet JSON")
+    parser.add_argument("--address", required=True)
+    parser.add_argument("--block", required=True, type=int)
+    parser.add_argument("--expect-hash", required=True)
+    parser.add_argument("--evm", type=Path, help="ethereum-spec-evm in the EELS virtualenv")
+    parser.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args(argv)
+    try:
+        report = check_snapshot(
+            args.source,
+            args.address,
+            args.block,
+            args.expect_hash,
+            engine_path(args.evm),
+            args.out,
+        )
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        IndexError,
+        OverflowError,
+        AttributeError,
+    ) as exc:
+        print(f"check-snapshot failed: {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps(report, indent=2))
+    if report["mismatched"]:
+        return 1
+    return 3 if report["unverified"] else 0
+
+
+def rehearsal_command(argv):
+    from .rehearsal import rehearse
+
+    parser = argparse.ArgumentParser(
+        prog="guixu rehearse-snapshot",
+        description="Offline conditional migration using the accepted block 26667367 snapshot.",
+    )
+    parser.add_argument("bundle", type=Path)
+    parser.add_argument("--step1", type=Path, required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--assume-old-key-authorized", action="store_true", required=True)
+    args = parser.parse_args(argv)
+    try:
+        report = rehearse(
+            args.bundle,
+            args.step1,
+            args.out,
+            assume_old_key_authorized=args.assume_old_key_authorized,
+        )
+    except (
+        ValueError,
+        OSError,
+        KeyError,
+        IndexError,
+        TypeError,
+        AttributeError,
+        OverflowError,
+        subprocess.SubprocessError,
+    ) as exc:
+        print(f"rehearse-snapshot failed: {exc}", file=sys.stderr)
+        return 1
+    print(report["status"], "· old key authorization ASSUMED · old signature UNVERIFIED")
+    for name in ("migration", "small_probe", "native_probe"):
+        step = report[name]
+        print(name, step["status"], step.get("gas_status", ""), step.get("fee_wei", ""), "wei")
+    print(args.out / "migration.json")
+    print(args.out / "report.html")
+    return 0 if report["rehearsal_passed"] else 1
+
+
 def main():
+    if sys.argv[1:2] == ["rehearse-snapshot"]:
+        return rehearsal_command(sys.argv[2:])
+    if sys.argv[1:2] == ["check-snapshot"]:
+        return snapshot_command(sys.argv[2:])
     if sys.argv[1:2] == ["migrate-local"]:
         return migration_command(sys.argv[2:])
     if sys.argv[1:2] == ["fork"]:
@@ -299,7 +389,7 @@ def main():
         return restore_command(sys.argv[2:])
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=("verify", "inspect", "compare", "clients"))
-    parser.epilog = "See also restore, portfolio, fork and migrate-local. Use --help on each."
+    parser.epilog = "See also restore, portfolio, fork, check-snapshot, rehearse-snapshot and migrate-local. Use --help on each."
     parser.add_argument(
         "--archive", type=Path, help="archive folder, or parent of client archives for clients"
     )

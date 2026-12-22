@@ -57,11 +57,11 @@ def load_bundle(source, expected_hash):
     }, references
 
 
-def execute(payload, python):
+def execute(payload, python, *, probe=False):
     worker = Path(__file__).with_name("_bogota_views.py")
     try:
         proc = subprocess.run(
-            [python, "-I", worker],
+            [python, "-I", worker, *(["--probe"] if probe else [])],
             input=json.dumps(payload),
             capture_output=True,
             text=True,

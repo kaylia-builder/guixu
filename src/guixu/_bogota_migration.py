@@ -168,6 +168,8 @@ def experiment():
     steps = []
 
     def step(name, alloc, tx, height):
+        if "--events" in sys.argv:
+            print(json.dumps({"step": name, "address": str(sender)}), flush=True)
         after, result = transition(alloc, tx, height)
         receipts = result.get("receipts", [])
         receipt = receipts[0] if receipts else {}
@@ -248,4 +250,4 @@ def experiment():
 
 
 if __name__ == "__main__":
-    json.dump(experiment(), sys.stdout, indent=2)
+    print(json.dumps(experiment()))

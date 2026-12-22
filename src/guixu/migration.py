@@ -1,10 +1,14 @@
 """Check the local migration and its independent rollback and authorization controls."""
 
 import json
+import os
+import signal
 import subprocess
+import threading
 from pathlib import Path
 
 from .protocol import raw
+from .reports import write_local
 
 REVISION = "58942c65b3f1e13b4fc513d5a0b0ab22455ae252"
 FEE_WEI = 7
@@ -125,34 +129,79 @@ def validate(report):
     )
 
 
-def run(out):
-    if out.exists():
+def _execute(python, progress, timeout):
+    """Stream only public step names and addresses until the final EELS result."""
+    command = [python, "-I", Path(__file__).with_name("_bogota_migration.py"), "--events"]
+    # Kill the entire process group on timeout, including a running t8n child.
+    with subprocess.Popen(
+        command,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+        text=True,
+    ) as proc:
+
+        def stop():
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+
+        deadline = threading.Timer(timeout, stop)
+        deadline.start()
+        result = None
+        try:
+            for line in proc.stdout:
+                event = json.loads(line)
+                if "step" in event:
+                    require(event["step"] in STEPS, "unexpected migration step")
+                    raw(event["address"], 20)
+                    if progress:
+                        progress(event["step"], event["address"])
+                else:
+                    result = event
+            code = proc.wait()
+        except BaseException:
+            stop()
+            raise
+        finally:
+            deadline.cancel()
+        if code == -signal.SIGKILL:
+            raise subprocess.TimeoutExpired(command, timeout)
+        require(code == 0 and result is not None, "local migration worker failed")
+        return result
+
+
+def run(out, *, progress=None, timeout=240):
+    """With no output path, return only verified evidence and leave nothing on disk."""
+    if out is not None and out.exists():
         raise ValueError("choose a new output directory")
     checkout = Path(".guixu/eels")
     python = checkout / ".venv/bin/python"
     if not python.is_file():
         raise ValueError("run scripts/setup_eels.sh first")
     revision = subprocess.check_output(
-        ["git", "-C", checkout, "rev-parse", "HEAD"], text=True
+        ["git", "-C", checkout, "rev-parse", "HEAD"],
+        text=True,
+        timeout=10,
+        stderr=subprocess.DEVNULL,
     ).strip()
     require(revision == REVISION, "unexpected EELS revision")
-    subprocess.run(["git", "-C", checkout, "diff", "--quiet", "HEAD", "--"], check=True)
-    proc = subprocess.run(
-        [python, "-I", Path(__file__).with_name("_bogota_migration.py")],
-        capture_output=True,
-        text=True,
-        timeout=240,
+    subprocess.run(
+        ["git", "-C", checkout, "diff", "--quiet", "HEAD", "--"],
+        check=True,
+        timeout=10,
+        stderr=subprocess.DEVNULL,
     )
-    if proc.returncode:
-        raise ValueError("local migration worker failed: " + proc.stderr[-350:])
-    report = json.loads(proc.stdout)
+    report = _execute(python, progress, timeout)
     report.update(
         engine="EELS Bogota",
         revision=revision,
         fee_per_gas_wei=FEE_WEI,
         scope="Ephemeral local accounts and native test ETH only",
     )
-    out.mkdir(mode=0o700, parents=True)
+    if out is not None:
+        out.mkdir(mode=0o700, parents=True)
     try:
         validate(report)
     except (ValueError, KeyError, TypeError, IndexError):
@@ -161,5 +210,8 @@ def run(out):
     else:
         report["status"] = "PASS"
     finally:
-        (out / "migration.json").write_text(json.dumps(report, indent=2) + "\n")
+        if out is not None:
+            (out / "migration.json").write_text(json.dumps(report, indent=2) + "\n")
+    if out is not None:
+        write_local(out, report)
     return report

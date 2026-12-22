@@ -1,0 +1,490 @@
+"""Loopback-only GUIXU service for isolated rehearsals and read-only public account checks."""
+
+import argparse
+import json
+import os
+import re
+import secrets
+import signal
+import subprocess
+import threading
+import time
+import webbrowser
+from functools import partial
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from . import conditional, initial, mainnet, migration, reports, samples, statement
+
+STATIC = Path(__file__).with_name("static")
+ASSETS = {
+    "/": ("index.html", "text/html"),
+    "/app.js": ("app.js", "text/javascript"),
+    "/app.css": ("app.css", "text/css"),
+    "/report.js": ("report.js", "text/javascript"),
+    "/orbit.js": ("orbit.js", "text/javascript"),
+}
+ROUTE = re.compile(r"/api/jobs/([a-f0-9]{32})(?:/(report.html|migration.json))?")
+MAX_ACTIVE = 2
+MAX_JOBS = 128
+TTL = 30 * 60
+
+
+PUBLIC_RPC = "https://ethereum-rpc.publicnode.com"
+PROVIDERS = {
+    "publicnode": ("PublicNode", PUBLIC_RPC),
+    "drpc": ("dRPC", "https://eth.drpc.org"),
+}
+READS = threading.BoundedSemaphore(2)
+SETUP = "本机缺少 EELS 执行器，请在项目目录运行 scripts/setup_eels.sh。"
+
+
+def local_executor():
+    folder = Path(".guixu/eels/.venv/bin")
+    return all(
+        (folder / name).is_file() and os.access(folder / name, os.X_OK)
+        for name in ("python", "ethereum-spec-evm")
+    )
+
+
+def account_record(address, row, header, provider_name, extra):
+    code = row["code"]
+    kind = "普通账户候选" if code == "0x" else "合约账户"
+    if len(code) == 48 and code.startswith("0xef0100"):
+        kind = "委托账户"
+    amount = int(row["balance"], 16)
+    result = {
+        **extra,
+        "provider": provider_name,
+        "address": address.lower(),
+        "kind": kind,
+        "block": int(header["number"], 16),
+        "hash": header["hash"],
+        "balanceWei": str(amount),
+        "eth": reports.eth(amount),
+        "nonce": str(int(row["nonce"], 16)),
+        "code": code,
+        "bytes": (len(code) - 2) // 2,
+    }
+    if "sandbox" in result:
+        box = result["sandbox"]
+        result.update(
+            mainnetRoot=box["mainnetRoot"],
+            localRoot=box["localRoot"],
+            proofScope=box["proofScope"],
+            checks=box["checks"],
+            sourceChain=1,
+            base_fee_wei=str(int(header["baseFeePerGas"], 16)),
+            initial={
+                "nonce": result["nonce"],
+                "balance_wei": result["balanceWei"],
+                "code": code,
+            },
+        )
+        result["inventory"] = box.get("inventory")
+        result["review"] = statement.review(result)
+    return 200, statement.exact(result)
+
+
+def archived(key, progress, save):
+    if key not in samples.SAMPLES:
+        return 400, {"error": "请选择内置公开样本。"}
+    if not local_executor():
+        return 503, {"error": SETUP}
+    if not READS.acquire(blocking=False):
+        return 429, {"error": "本机繁忙，请稍后重试。"}
+    try:
+        state = samples.load(key, progress)
+        header = state["header"]
+        addr = state["address"]
+        scope = statement.proof_scope(state["alloc"])
+        box = {
+            "status": "VERIFIED_SCOPE",
+            "proofRetries": [],
+            "proofStats": state["proofStats"],
+            "accounts": len(scope),
+            "slots": sum(map(len, scope.values())),
+            "proofScope": scope,
+            "walletStorageComplete": True,
+            "localRoot": state["root"],
+            "mainnetRoot": header["stateRoot"],
+            "inventory": state["inventory"],
+            "checks": [
+                {"label": label, "contract": q["to"], "value": str(int(v, 16))}
+                for label, q, v in zip(
+                    state["labels"], state["queries"], state["values"], strict=True
+                )
+            ],
+        }
+        extra = {
+            "source": "PUBLIC_ARCHIVE",
+            "sample": key,
+            "sampleTitle": state["sampleTitle"],
+            "sandbox": box,
+        }
+        result = account_record(addr, state["alloc"][addr], header, state["provider"], extra)
+        save(state)
+        return result
+    except (ValueError, TypeError, KeyError, IndexError, OSError):
+        return 422, {"error": "离线公开样本缺失，或区块、证明及重放结果未通过核对。"}
+    finally:
+        READS.release()
+
+
+def read_account(
+    address, *, build=False, save=None, progress=None, provider="publicnode", discover=False
+):
+    if provider not in PROVIDERS:
+        return 400, {"error": "请选择支持的主网节点。"}
+    provider_name, url = PROVIDERS[provider]
+    if not re.fullmatch(r"0x[0-9a-fA-F]{40}", address):
+        return 400, {"error": "请输入以 0x 开头的 42 位公开地址。"}
+    if build and not local_executor():
+        return 503, {"error": SETUP}
+    if not READS.acquire(blocking=False):
+        return 429, {"error": "主网查询繁忙，请稍后重试。"}
+    try:
+        stage = "主网账户读取"
+        proofs = initial.ProofReader(progress)
+        proofs.progress("正在固定主网区块，获取账户证明")
+        snapshot = mainnet.capture(
+            url, address, "finalized", [], None, partial(proofs, mainnet.rpc)
+        )
+        stage = "账户证明核验"
+        row = mainnet.verified_alloc(snapshot)[address.lower()]
+        header = snapshot["header"]
+        extra = {}
+        if build:
+            stage = "沙盒初始状态核验"
+
+            def secured(state):
+                save(dict(state, provider=provider_name))
+
+            extra["sandbox"] = initial.build(
+                url, snapshot, row, secured if save else None, proofs=proofs, discover=discover
+            )
+
+        return account_record(address, row, header, provider_name, extra)
+    except (
+        ValueError,
+        KeyError,
+        TypeError,
+        AttributeError,
+        IndexError,
+        OSError,
+        OverflowError,
+    ) as exc:
+        if str(exc).startswith("account absent"):
+            return 404, {"error": "该区块未找到此账户，无法判断迁移条件。"}
+        return 502, {"error": stage + "失败 · " + initial.reason(exc)}
+    finally:
+        READS.release()
+
+
+class Server(ThreadingHTTPServer):
+    """Job metadata and downloads exist only in this server's bounded memory."""
+
+    ttl = TTL
+
+    def __init__(self, port=8765):
+        super().__init__(("127.0.0.1", port), Handler)
+        self.origin = f"http://127.0.0.1:{self.server_port}"
+        self.lock = threading.Lock()
+        self.last_access = time.monotonic()
+        self.idle_seconds = 0
+        self.jobs = {}
+        self.files = {}
+        self.snapshots = {}
+        self.checks = {}
+
+    def check(self, owner, path, headers):
+        check_id = headers.get("X-Guixu-Check")
+        if check_id is not None and not re.fullmatch("[a-f0-9]{32}", check_id):
+            return 400, {"error": "请求编号无效。"}
+        key = (owner, check_id or secrets.token_hex(16))
+        with self.lock:
+            if key in self.checks:
+                return 409, {"error": "本次核验仍在进行。"}
+            self.checks[key] = "正在准备"
+
+        def progress(stage):
+            with self.lock:
+                self.checks[key] = stage
+
+        try:
+            if path == "/api/conditional":
+                return self.rehearse(owner, headers, progress)
+            saved = []
+            if path == "/api/sample":
+                code, data = archived(headers.get("X-Guixu-Sample"), progress, saved.append)
+            else:
+                scope = headers.get("X-Guixu-Assets", "basic")
+                if scope not in ("basic", "extended"):
+                    return 400, {"error": "请选择支持的资产核验范围。"}
+                code, data = read_account(
+                    headers.get("X-Public-Address", ""),
+                    build=path == "/api/sandbox",
+                    save=saved.append,
+                    progress=progress,
+                    provider=headers.get("X-Guixu-Provider", "publicnode"),
+                    discover=scope == "extended",
+                )
+            if code == 200 and saved:
+                data["snapshot"] = self.store_snapshot(owner, saved[0])
+            return code, data
+        finally:
+            with self.lock:
+                self.checks.pop(key, None)
+
+    def service_actions(self):
+        with self.lock:
+            self.expire()
+
+    def idle(self):
+        with self.lock:
+            return bool(
+                self.idle_seconds
+                and not self.jobs
+                and not self.checks
+                and time.monotonic() - self.last_access >= self.idle_seconds
+            )
+
+    def store_snapshot(self, owner, state):
+        key = secrets.token_hex(24)
+        with self.lock:
+            self.expire()
+            if len(self.snapshots) >= 16:
+                self.snapshots.pop(next(iter(self.snapshots)))
+            self.snapshots[key] = (owner, time.monotonic() + 600, json.dumps(state))
+        return key
+
+    def rehearse(self, owner, headers, progress=None):
+        if headers.get("X-Assume-Authorization") != "yes":
+            return 400, {"error": "需明确同意仅在沙盒假设旧密钥授权。"}
+        with self.lock:
+            self.expire()
+            record = self.snapshots.get(headers.get("X-Snapshot"))
+            if not record or record[0] != owner:
+                return 404, {"error": "快照已失效，请重新核对。"}
+            frozen = json.loads(record[2])
+            if (
+                headers.get("X-Public-Address") != frozen["address"]
+                or headers.get("X-Block-Hash") != frozen["header"]["hash"]
+            ):
+                return 409, {"error": "快照地址或区块不一致。"}
+        if not READS.acquire(blocking=False):
+            return 429, {"error": "本机繁忙，请稍后重试。"}
+        try:
+            result = (
+                conditional.run(frozen, progress=progress)
+                if progress
+                else conditional.run(frozen)
+            )
+            with self.lock:
+                self.expire()
+                if self.snapshots.get(headers.get("X-Snapshot")) is not record:
+                    return 404, {"error": "预演期间快照已失效，请重新核对。"}
+
+            return 200, statement.exact(result)
+        except ValueError as exc:
+            reason = {
+                "missing or changed dependency": "依赖缺失或只读结果变化",
+                "initial state mismatch": "初始状态不一致",
+                "rollback not confirmed": "未能确认回滚",
+                "plain EOA required": "仅支持无代码且空存储的账户",
+            }.get(str(exc), "交易、回执或状态校验失败")
+            return 422, {"error": reason + "，未确认预演结果。"}
+        except Exception:
+            return 422, {
+                "error": "预演未通过。快照、依赖、执行器或交易状态核验失败，请重新核对。"
+            }
+        finally:
+            READS.release()
+
+    def expire(self):
+        for key, (_, deadline, _) in list(self.snapshots.items()):
+            if deadline <= time.monotonic():
+                del self.snapshots[key]
+        now = time.time()
+        for key, (_, job) in list(self.jobs.items()):
+            if job.get("expires", float("inf")) <= now:
+                del self.jobs[key]
+                self.files.pop(key, None)
+
+    def submit(self, owner):
+        with self.lock:
+            self.expire()
+            active = [o for o, j in self.jobs.values() if j["state"] == "running"]
+            if owner in active:
+                return 429, {"error": "本页已有预演在运行，请查看预演记录。"}
+            if len(active) >= MAX_ACTIVE or len(self.jobs) >= MAX_JOBS:
+                return 429, {"error": "本机预演任务已满，请稍后重试。"}
+            key = secrets.token_hex(16)
+            job = {"state": "running", "id": key, "started": time.time(), "step": "setup"}
+            self.jobs[key] = (owner, job)
+            threading.Thread(target=self.execute, args=(job,), daemon=False).start()
+            return 202, job.copy()
+
+    def execute(self, job):
+        def progress(step, address):
+            with self.lock:
+                job.update(step=step, address=address)
+
+        files = None
+        try:
+            report = migration.run(None, progress=progress)
+            progress("report", report["address"])
+            files = {
+                "migration.json": json.dumps(report, indent=2).encode(),
+                "report.html": reports.write_local(None, report).encode(),
+            }
+            result = {"state": "passed", "summary": reports.local_summary(report)}
+        except subprocess.TimeoutExpired:
+            result = {"state": "failed", "error": "执行超时，本次预演已停止。请重新预演。"}
+        except Exception as exc:
+            # Never forward stderr, subprocess arguments or a partially validated report.
+            message = "执行中断，未生成通过报告。请检查本地执行环境后重试。"
+            if job["step"] == "setup":
+                message = "无法启动执行器，请检查本机 EELS 安装和版本后重试。"
+            elif isinstance(exc, ValueError):
+                name = str(exc).partition(":")[0]
+                if name in migration.STEPS:
+                    progress(name, job["address"])
+                    message = "该步骤的执行结果未通过核验，未生成成功报告。"
+            result = {"state": "failed", "error": message}
+        with self.lock:
+            if result["state"] == "passed":
+                self.files[job["id"]] = files
+            job.update(**result, expires=time.time() + self.ttl)
+
+    def lookup(self, owner, path):
+        with self.lock:
+            self.expire()
+            if path == "/api/jobs":
+                return 200, [j.copy() for o, j in reversed(self.jobs.values()) if o == owner]
+            match = ROUTE.fullmatch(path)
+            if not match:
+                return 404, {}
+            key, filename = match.groups()
+            if key not in self.jobs or self.jobs[key][0] != owner:
+                return 404, {"error": "找不到这次预演，报告可能已过期。"}
+            if not filename:
+                return 200, self.jobs[key][1].copy()
+            if key not in self.files:
+                return 409, {"error": "本次预演尚无可下载报告。"}
+            return 200, self.files[key][filename]
+
+
+class Handler(BaseHTTPRequestHandler):
+    # Close connections after each request and never log URLs, headers or evidence.
+    def log_message(self, *args):
+        pass
+
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(5)
+
+    def reply(self, code, data, mime="application/json", filename=None):
+        if not isinstance(data, bytes):
+            data = json.dumps(data, ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", mime + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; object-src 'none'; frame-ancestors 'none'; "
+            "base-uri 'none'; form-action 'none'; img-src 'self' data:",
+        )
+        if filename:
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+        self.end_headers()
+        self.wfile.write(data)
+
+    def dispatch(self):
+        app = self.server
+        if (
+            self.headers.get("Host") != app.origin.removeprefix("http://")
+            or self.headers.get("Origin", app.origin) != app.origin
+        ):
+            return self.reply(403, {})
+        app.last_access = time.monotonic()
+        if self.command == "GET":
+            if self.path in ASSETS:
+                name, mime = ASSETS[self.path]
+                return self.reply(200, (STATIC / name).read_bytes(), mime)
+            if self.path == "/api/health":
+                with app.lock:
+                    active = sum(j["state"] == "running" for _, j in app.jobs.values())
+                return self.reply(
+                    200,
+                    {
+                        "service": "guixu",
+                        "engineReady": local_executor(),
+                        "active": active,
+                        "capacity": MAX_ACTIVE,
+                        "ttl": app.ttl,
+                    },
+                )
+        owner = self.headers.get("X-Guixu-Session", "")
+        if not re.fullmatch("[a-f0-9]{64}", owner):
+            return self.reply(403, {})
+        if self.command == "GET" and self.path == "/api/progress":
+            with app.lock:
+                stage = app.checks.get((owner, self.headers.get("X-Guixu-Check")))
+            return self.reply(200, {"stage": stage}) if stage else self.reply(404, {})
+        if self.command == "POST":
+            if (
+                self.path in ("/api/account", "/api/sandbox", "/api/conditional", "/api/sample")
+                and self.headers.get("Content-Length", "0") == "0"
+                and "Transfer-Encoding" not in self.headers
+            ):
+                return self.reply(*app.check(owner, self.path, self.headers))
+            if (
+                self.path != "/api/jobs"
+                or self.headers.get("Content-Length", "0") != "0"
+                or "Transfer-Encoding" in self.headers
+            ):
+                return self.reply(400, {})
+            return self.reply(*app.submit(owner))
+        code, data = app.lookup(owner, self.path)
+        if isinstance(data, bytes):
+            filename = self.path.rsplit("/", 1)[1]
+            mime = "text/html" if filename.endswith(".html") else "application/json"
+            return self.reply(code, data, mime, filename)
+        return self.reply(code, data)
+
+    def do_GET(self):
+        self.dispatch()
+
+    def do_POST(self):
+        self.dispatch()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--open", action="store_true")
+    parser.add_argument(
+        "--idle-minutes", type=int, default=0, help="exit after inactivity, 0 disables"
+    )
+    args = parser.parse_args()
+    with Server(args.port) as app:
+        print(f"归墟 · {app.origin}/", flush=True)
+        if args.open:
+            webbrowser.open(app.origin + "/")
+        signal.signal(signal.SIGTERM, signal.default_int_handler)
+        try:
+            app.idle_seconds = max(0, args.idle_minutes) * 60
+            app.timeout = 0.5
+            while not app.idle():
+                app.handle_request()
+                app.service_actions()
+        except KeyboardInterrupt:
+            pass
+
+
+if __name__ == "__main__":
+    main()

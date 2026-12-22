@@ -1,0 +1,51 @@
+* { box-sizing: border-box }
+body {
+  margin: 0; background: #eef2f0; color: #142e2a;
+  font: 16px/1.7 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+  font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+main { max-width: 1024px; margin: 32px auto; padding: 0 clamp(18px, 5vw, 64px) 36px; background: white }
+header { display: flex; align-items: center; justify-content: space-between; padding: 20px 0 }
+header strong { font-size: 22px }
+header span, code { font: .9em/1.7 Menlo, Consolas, monospace }
+header span { font-size: 14px; letter-spacing: .12em }
+a, summary { color: #006454; font-weight: 600; cursor: pointer; padding: 10px 0; font-size: 14px }
+a { text-underline-offset: 4px }
+a:hover, summary:hover { color: #09231d; text-decoration: underline }
+article { padding: clamp(20px, 4vw, 36px); background: #103e36; color: white; border-top: 4px solid #45dfb0 }
+article b { color: #99f5d4; font-size: 14px }
+.warn { background: #562d16; border-color: #ffbb72 }
+.warn b { color: #ffda9d }
+h1 { margin: 14px 0 8px; font-size: clamp(26px, 3.5vw, 36px); line-height: 1.32; text-wrap: balance }
+article div { margin-top: 20px; font-size: 14px }
+h2 { margin: 32px 0 10px; font-size: 21px; break-after: avoid }
+p { margin: 8px 0 14px }
+table { width: 100%; border-collapse: collapse; font-size: 15px }
+th, td { text-align: right; border-bottom: 1px solid #d9e3de; padding: 10px 8px }
+th { color: #405952; background: #eff6f2; font-size: 14px }
+th:first-child, td:first-child { text-align: left }
+td:first-child { font-weight: 550 }
+table + p, footer { font-size: 14px; color: #49635c }
+footer { margin-top: 28px; border-top: 1px solid #a9c1b9; padding-top: 16px }
+details { border-block: 1px solid #d9e3de }
+@media screen and (max-width: 780px) {
+  main { margin: 0 auto }
+  thead { position: absolute; clip-path: inset(100%) }
+  table, tbody, tr { display: block }
+  tr { border-bottom: 1px solid #b4cbc1; padding: 10px 0 }
+  td { display: flex; justify-content: space-between; padding: 3px 0; gap: 12px; border: none }
+  td::before { content: attr(data-label); color: #49635c; font-weight: 400; flex: none }
+  td:first-child { text-align: right; font-weight: 700 }
+}
+@media print {
+  @page { margin: 12mm; size: A4 }
+  main { margin: 0; padding: 0; line-height: 1.4 }
+  body, header, table, th, table + p, footer, article b { background: white; font-size: 9pt }
+  header, article, th, td, footer { padding: 3pt }
+  article div, p, footer { margin: 5pt 0; font-size: 9pt }
+  article, .warn, article b, .warn b { background: white; color: #142e2a; border-color: currentColor }
+  h1 { font-size: 17pt }
+  h2 { font-size: 13pt; margin: 9pt 0 4pt }
+  a { display: none }
+  tr, footer, p { break-inside: avoid }
+}

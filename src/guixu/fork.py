@@ -126,7 +126,7 @@ def delegation(url, local, code, tag):
     }
 
 
-def hydrate(local, payload, python):
+def hydrate(local, payload, python, *, tag="latest"):
     """Run until no dependency is missing. Each pass restarts all calls from scratch."""
     alloc = payload["alloc"]
     for turn in range(32):
@@ -149,11 +149,11 @@ def hydrate(local, payload, python):
             if not slot:
                 if address in alloc:
                     raise ValueError("repeated account request")
-                return account(local, address, "latest")
+                return account(local, address, tag)
             raw(slot, 32)
             if address not in alloc or slot in alloc[address]["storage"]:
                 raise ValueError("invalid slot request")
-            val = rpc(local, "eth_getStorageAt", address, hex(int(slot, 16)), "latest")
+            val = rpc(local, "eth_getStorageAt", address, hex(int(slot, 16)), tag)
             raw(val, 32)
             return val
 
@@ -166,9 +166,9 @@ def hydrate(local, payload, python):
     raise ValueError("incomplete fork state after 32 passes")
 
 
-def prove(url, header, address, row):
+def prove(url, header, address, row, *, proof_reader=None):
     block = {"blockHash": header["hash"], "requireCanonical": True}
-    proof = rpc(url, "eth_getProof", address, sorted(row["storage"]), block)
+    proof = (proof_reader or rpc)(url, "eth_getProof", address, sorted(row["storage"]), block)
     snap = dict(row, chainId=1, address=address, proof=proof, header=header)
     if verified_alloc(snap, header["hash"]) != {address: row}:
         raise ValueError("fork account differs from proof")

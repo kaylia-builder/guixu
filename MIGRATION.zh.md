@@ -2,15 +2,35 @@
 
 **目标是让同一测试地址从普通 ECDSA 密钥切换到 leanSPHINCS，并用新密钥完成实际的本地转账。**
 
-## 复现
+## 网页版测试账户预演
 
-在 GUIXU 根目录、完成[执行器安装](RESTORE.zh.md#新环境安装)后运行。每次指定新目录。
+1. 在这台已配置的 Mac 上双击项目目录里的 **归墟网页版.app**。服务运行时可直接打开[本地首页](http://127.0.0.1:8765/)。
+2. 先在顶部切换到 **测试账户**，再点击 **使用测试账户预演**。网页会显示这次生成的地址、执行步骤和核验结果。无需提供真实地址、助记词或签名。首页默认的 **公开地址与样本** 另见[公开地址条件预演指南](P1.zh.md)。
+3. 成功后核对新密钥到账金额、旧密钥权限和回滚结果。点击 **下载报告** 保存离线 HTML，其中可以下载原始 JSON。点击 **重新预演** 会创建另一个账户。
+4. 刷新同一标签页可以恢复最近的预演，在 **预演记录** 里可以回看本标签页的任务。关闭标签页可能丢失访问凭据。网页服务只在内存中保留已结束任务 30 分钟，服务重启即清空。自行下载的文件会保留。
+5. 如果本机繁忙，稍后重试。如果服务已退出，重新双击启动器。若执行器无法启动，请核对[安装说明](RESTORE.zh.md#新环境安装)。
+
+### 开发者复现
+
+在已配置环境的项目根目录运行 `.venv/bin/python -m guixu.web --open`，用 Ctrl+C 停止。macOS 可用以下命令从源文件生成 Finder 启动器，生成的应用留在项目目录。启动器不会注册开机任务，在没有请求也没有待处理或保留的任务时，空闲 30 分钟后退出。
 
 ```sh
-.venv/bin/guixu migrate-local --out .guixu/local-migration
+osacompile -o 归墟网页版.app scripts/web.applescript
 ```
 
-命令直接调用本机 EELS 的 Bogota 状态转换工具，使用链 ID 31337。每次新建临时密钥，不需要地址、助记词或 RPC。密钥不写入报告。输出为 `migration.json`，退出码 0 且 `status` 为 `PASS` 才表示完整通过。重跑时账户、交易哈希、状态根和部分 gas 数值会变化。
+服务只监听 127.0.0.1。每个网页会话生成随机访问凭据，每个活动任务使用独立的 EELS 进程和状态。最多同时运行 2 个任务，每个会话限 1 个活动任务，最多保留 128 条记录。EELS 工作进程组超时上限为 240 秒。健康检查为 `GET /api/health`。此本地服务不应直接暴露到公网。
+
+接口与生命周期回归测试使用 `.venv/bin/pytest -q`。开发机具备 Node 和 Playwright 的 Chromium 环境时，启动网页服务后运行 `node tests/browser/rehearsal.cjs`。可通过 `CHROMIUM` 指定无头浏览器路径。该测试用两个独立浏览器上下文完成真实预演和重跑，只在首次提交时模拟一次繁忙响应。它会将截图和主动下载的报告保存在 `.guixu/acceptance/`。
+
+## 命令行复现
+
+完成[执行器安装](RESTORE.zh.md#新环境安装)后，在 macOS 访达双击 [归墟测试预演.command](归墟测试预演.command)，通过后会自动打开报告。也可以在 GUIXU 根目录运行以下命令。
+
+```sh
+.venv/bin/guixu migrate-local
+```
+
+命令直接调用本机 EELS 的 Bogota 状态转换工具，使用链 ID 31337。每次新建临时密钥，不需要地址、助记词或 RPC。密钥不写入报告。默认每次在 `.guixu/reports/` 下创建新目录，也可用 `--out` 指定尚不存在的目录。通过后直接打开终端打印的 `report.html`，页面链接到同目录的 `migration.json`。只有退出码 0 且 JSON 的 `status` 为 `PASS` 才表示完整通过。若执行结果未通过校验，保留标记为 `FAILED` 的 JSON，不生成成功页面。重跑时账户、交易哈希、状态根和部分 gas 数值会变化。
 
 ## 怎么检查
 
@@ -32,4 +52,27 @@
 
 - 实验固定使用 [execution-specs 的 Hegotá 测试钱包](https://github.com/ethereum/execution-specs/blob/58942c65b3f1e13b4fc513d5a0b0ab22455ae252/tests/bogota/eip7851_code_controlled_delegation/test_migration.py)。实现按该版本的 [EIP-8141](https://eips.ethereum.org/EIPS/eip-8141) 帧交易和 [EIP-7851](https://eips.ethereum.org/EIPS/eip-7851) 委托规则执行。钱包代码决定它认可哪些证明。旧密钥被拒绝的结论只覆盖本次测试的钱包和授权路径。
 - 每次状态转换只输入一笔交易，下一步使用上一步的实际输出。报告中的 `gas` 取该次回执的累计计费量。实验固定每 gas 7 wei，未估算主网价格。不同分支的费用不能累计为一次迁移成本。
-- 本地测试不连接第一阶段的钱包快照。未验证真实主网、L2、跨链桥、代币授权、DeFi 或其他钱包合约。新密钥只在本次进程中使用，不要向测试地址发送资产。
+- `migrate-local` 不读取真实钱包快照。未验证真实主网、L2、跨链桥、代币授权、DeFi 或其他钱包合约。新密钥只在本次进程中使用，不要向测试地址发送资产。
+
+## 指定快照的条件预演
+
+此实验只接受区块 26667367 对应的私有证明包和固定的局部状态根。仓库不附带该证明包。测试账户流程可独立使用。
+
+在有该证明包的本机执行，`BUNDLE`、`ADDRESS` 和 `BLOCK_HASH` 分别是证明包目录、公开地址和核对过的区块哈希。两个输出目录都需尚不存在。
+
+```sh
+.venv/bin/guixu check-snapshot "$BUNDLE" --address "$ADDRESS" \
+  --block 26667367 --expect-hash "$BLOCK_HASH" --out .guixu/checked
+```
+
+先检查 `.guixu/checked/report.json`。本样本的初始状态通过验证，有 28 项只读查询一致，0 项不一致，另有 1 项余额查询回退，故此命令退出码为 3。未验证余额保持未知。遇到不一致或初始状态验证失败时停止。
+
+```sh
+.venv/bin/guixu rehearse-snapshot "$BUNDLE" --step1 .guixu/checked \
+  --assume-old-key-authorized --out .guixu/conditional
+```
+
+- 旧密钥授权是明确假设。原地址、余额、nonce 和存储来自快照。预演只在本地加入引导委托和测试钱包，未验证原地址签名，也未计入初始部署和委托费用。
+- 切换完成后，先在迁移后的状态重放同一批只读调用。再从这个状态分两路，分别用同一临时新密钥试转 0.00001 ETH 和 0.01 ETH。不补款，两笔不串行，费用分开看。
+- 打开 `report.html` 浏览，`migration.json` 提供明细。顶层 `status` 描述权限切换。`rehearsal_passed` 和命令退出码 0 要求切换成功、小额实际到账、大额因余额不足未到账且没有只读查询不一致。未验证的查询另列。成功切换时还保留两笔试转之前的 `post-migration.json`。
+- 只读结果一致无法证明 NFT、代币、授权或 DeFi 仓位能实际操作。所有结果仅对这一个区块、账户、局部状态和实验钱包有效。快照报告包含公开地址和查询细节，请保留在本机。
