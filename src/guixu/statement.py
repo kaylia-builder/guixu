@@ -166,7 +166,7 @@ def native_rows(r, add, fee, risk, estimates):
         if rolled:
             info = "末帧故意失败，权限与存储已恢复，仍结算费用并消耗 nonce"
         elif good:
-            info = "本地执行成功"
+            info = "沙盒执行成功"
         else:
             info = REASONS.get(op.get("gas_status"), REASONS.get(status, status))
         state = SIM if good or rolled else SKIP if status == "NOT_RUN" else FAILED
@@ -203,7 +203,6 @@ def review(r):
     initial = r.get("initial", m.get("before", {}))
     balance = int(initial["balance_wei"])
     price = int(r["base_fee_wei"])
-    reference, estimates = costs.reference(price, balance)
     groups = {}
     fees = {}
     risks = []
@@ -232,6 +231,48 @@ def review(r):
         VERIFIED,
         r["mainnetRoot"] + " · 用于验证账户与所选存储证明。",
     )
+    if r.get("accountOnly"):
+        kind = r["kind"]
+        add("快照与证明", "账户存储根", VERIFIED, r["storageRoot"])
+        add("快照与证明", "节点", UNKNOWN, f"{provider} · 未独立核验共识最终性。")
+        add("账户与资产", "账户类型", VERIFIED, f"{kind} · 代码 {r['bytes']} 字节")
+        add(
+            "账户与资产", "ETH 余额", VERIFIED, f"{eth(balance)} ETH · nonce {initial['nonce']}"
+        )
+        if kind == "委托账户":
+            add("账户与资产", "委托目标", VERIFIED, "0x" + r["code"][8:])
+        risk(
+            "UNSUPPORTED",
+            "暂不支持迁移预演",
+            r["accountOnly"] + "目前只支持无代码、无存储的普通账户进行条件迁移。",
+            UNSUPPORTED,
+        )
+        risk(
+            "ACCOUNT_ONLY",
+            "资产与授权未核验",
+            "只核实了账户信息。代币、NFT、授权和迁移费用均未知，未验证控制权，也未执行转账。",
+        )
+        for row in risks:
+            add("风险与建议", row["label"], row["status"], row["text"])
+        return {
+            "version": 2,
+            "title": f"{kind} · 仅核实账户信息",
+            "overview": {
+                "mode": "ACCOUNT_ONLY",
+                "source": "联网主网账户",
+                "balanceEth": eth(balance),
+                "switch": UNSUPPORTED,
+                "activeGrants": None,
+                "failures": 0,
+                "pending": 0,
+            },
+            "groups": groups,
+            "fees": {},
+            "positions": [],
+            "risks": risks,
+            "reference": None,
+        }
+    reference, estimates = costs.reference(price, balance)
     add(
         "快照与证明",
         "导入局部根",
@@ -280,14 +321,14 @@ def review(r):
             "前提与限制",
             "执行环境",
             SIM,
-            "旧密钥授权为假设。仅在本地链 31337 使用临时测试密钥，未补款、未广播。不会改变链上账户。",
+            "旧密钥授权为假设。仅在沙盒链 31337 使用临时测试密钥，未补款、未广播。不会改变链上账户。",
         )
         add(
             "前提与限制",
-            "本地接收方",
+            "沙盒接收方",
             SIM,
             RECEIVER
-            + " · 设为本地无代码账户，代币余额核对相应合约存储。每次试转使用独立副本。",
+            + " · 在沙盒中设为无代码账户，代币余额核对相应合约存储。每次试转使用独立副本。",
         )
     if readonly and r.get("code") != "0x":
         risk("UNSUPPORTED", "仅可只读核验", "当前只支持空代码、空存储的账户切换。", UNSUPPORTED)
@@ -295,7 +336,7 @@ def review(r):
         risk(
             "NO_ETH",
             "没有可用 ETH",
-            "无法支付本地迁移费用，未为账户补款。",
+            "无法支付模拟迁移费用，未为账户补款。",
             FAILED if not readonly else UNKNOWN,
         )
     if r["address"] == "0x" + "0" * 36 + "dead":

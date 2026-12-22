@@ -1,0 +1,15 @@
+# Example for a locally managed tunnel. Replace the UUID, host, team and Access application AUD.
+tunnel: 00000000-0000-0000-0000-000000000000
+credentials-file: /etc/cloudflared/00000000-0000-0000-0000-000000000000.json
+ingress:
+  - hostname: pilot.example.org
+    service: http://127.0.0.1:8787
+    originRequest:
+      httpHostHeader: pilot.example.org
+      connectTimeout: 5s
+      access:
+        required: true
+        teamName: guixu-example
+        audTag:
+          - "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  - service: http_status:404

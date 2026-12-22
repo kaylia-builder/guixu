@@ -40,7 +40,7 @@ def write_page(out, report, mode, title, description, body, *, passed):
 <div>账户 <code>{escape(report["address"])}</code></div>
 </article>
 {body}
-<footer>仅限本地沙盒，未广播交易。临时密钥未保存，请勿向实验地址转账。
+<footer>仅在沙盒执行，未广播交易。临时密钥未保存，请勿向实验地址转账。
 未验证代币和 NFT 转移、DeFi 仓位操作、L2 或跨链兼容性。
 <br>{escape(report["engine"])} · <code>{escape(report["revision"])}</code><br>生成时间 {stamp}</footer>
 </main></body></html>"""
@@ -106,6 +106,10 @@ def write_local(out, report):
     )
     transfer = steps["pq_transfer"]
     amount = eth(report["amount_wei"])
+    location = {
+        "INVITED_SERVER": "邀请测试 · 测试服务器沙盒",
+        "LOCAL_PREVIEW": "本机预览 · 沙盒链",
+    }.get(report.get("executionHost"), "本地链")
     body = f"""
 <h2>成功路径的资金变化</h2>
 <p>初始余额 {eth(steps["old_transfer"]["before"]["balance_wei"])} 测试 ETH。
@@ -118,12 +122,12 @@ def write_local(out, report):
 <p>故意省略自检所需的证明后，权限和存储回滚，仍消耗 {steps["atomic_rollback"]["gas"]:,} Gas。
 撤销委托以账户代码是否清除为准。每项对照都从对应的分支起点单独执行。</p>
 <h2>转账凭据</h2>
-<p>本地收款地址 <code>{escape(report["recipient"])}</code><br>
+<p>沙盒收款地址 <code>{escape(report["recipient"])}</code><br>
 新密钥交易哈希 <code>{escape(transfer["transaction_hash"])}</code></p>"""
     return write_page(
         out,
         report,
-        f"临时测试账户 · 本地链 {report['chain']}",
+        f"临时测试账户 · {location} {report['chain']}",
         f"迁移通过，新密钥已转出 {amount} 测试 ETH",
         f"同一地址从 ECDSA 切换到 leanSPHINCS。旧密钥的两种转账均被拒绝，"
         f"撤销委托请求未改变权限。共核验 {len(steps)} 步，包含预期失败的对照。",

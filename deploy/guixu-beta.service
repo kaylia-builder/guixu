@@ -1,0 +1,40 @@
+[Unit]
+Description=GUIXU invited rehearsal origin
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=guixu
+Group=guixu
+WorkingDirectory=/srv/guixu
+EnvironmentFile=/etc/guixu/pilot.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStartPre=/srv/guixu/.venv/bin/python -I -m guixu.beta --check
+ExecStart=/srv/guixu/.venv/bin/python -I -m guixu.beta --port 8787
+Restart=on-failure
+RestartSec=10
+KillMode=control-group
+TimeoutStopSec=20
+UMask=0077
+LimitCORE=0
+LimitNOFILE=1024
+MemoryMax=2G
+CPUQuota=200%
+TasksMax=128
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

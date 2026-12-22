@@ -13,7 +13,7 @@ def run(frozen, *, progress=None):
 
 
 def _run(frozen, progress):
-    progress("正在重新核对本地快照和只读结果")
+    progress("正在重新核对沙盒快照和只读结果")
     addr, head, alloc = frozen["address"], frozen["header"], frozen["alloc"]
     mainnet.verify_header(head)
     initial = engine.account(alloc, addr)
@@ -72,7 +72,7 @@ def _run(frozen, progress):
         ],
         "executionChain": 31337,
         "initial": initial,
-        "assumption": "旧密钥授权仅为假设，未验证原签名。临时测试密钥，仅限本地。",
+        "assumption": "旧密钥授权仅为假设，未验证原签名。临时测试密钥仅用于沙盒。",
         "unknown": "未验证真实控制权、旧密钥失效、未列出的资产与授权及实际部署费用。",
         "assets": {
             "WETH": {"status": "NOT_RUN"},

@@ -24,7 +24,7 @@ const { pathToFileURL } = require("node:url");
     });
     await page.goto(base);
     assert.ok((await page.isVisible("#publicMode")) && (await page.isHidden("#start")));
-    assert.ok(await page.isVisible("#sample"));
+    assert.ok(await page.isHidden("#sample"));
     assert.ok(await page.isChecked("#discover"));
     const options = await page.locator("#sample option").evaluateAll((rows) => rows.map((r) => r.value));
     assert.deepEqual(options.sort(), [
@@ -38,6 +38,8 @@ const { pathToFileURL } = require("node:url");
       "weth-unlimited",
     ]);
     await page.fill("#publicAddress", "0x" + "11".repeat(20));
+    await page.click("#demoMode");
+    assert.ok(await page.isVisible("#sample"));
     async function download(id, file) {
       const event = page.waitForEvent("download");
       await page.click(id);

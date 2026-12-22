@@ -6,6 +6,7 @@ import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from contextvars import copy_context
 
 from .balances import is_balance_call
 from .fork_plan import default_plan
@@ -20,7 +21,9 @@ def save(path, obj):
 
 def parallel(fn, items):
     with ThreadPoolExecutor(3) as pool:
-        return list(pool.map(fn, items))
+        # Each thread gets its own context, sharing only the current job's meter.
+        futures = [pool.submit(copy_context().run, fn, item) for item in items]
+        return [future.result() for future in futures]
 
 
 def check_head(url, chain, header, tag):

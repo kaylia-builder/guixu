@@ -1,9 +1,12 @@
 """Read a mainnet account at one block and verify its EIP-1186 proofs."""
 
 import json
+import ssl
+import time
 from contextlib import nullcontext
+from http.client import IncompleteRead
 from threading import Lock
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
@@ -11,6 +14,7 @@ import rlp
 from trie import HexaryTrie
 
 from .protocol import digest, qty, raw
+from .runtime import CURRENT
 
 
 class CallReverted(ValueError):
@@ -23,6 +27,19 @@ class CallReverted(ValueError):
 
 
 _PROOF_LOCK = Lock()
+_WEB_READS = frozenset(
+    {
+        "eth_chainId",
+        "eth_getBlockByNumber",
+        "eth_getProof",
+        "eth_getBalance",
+        "eth_getTransactionCount",
+        "eth_getCode",
+        "eth_getStorageAt",
+        "eth_getLogs",
+        "eth_call",
+    }
+)
 
 
 class RPCFailure(ValueError):
@@ -38,18 +55,36 @@ def rpc(url, method, *params):
         json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode(),
         {"Content-Type": "application/json", "User-Agent": "guixu/0.0.1"},
     )
-    try:
-        with (
-            _PROOF_LOCK if method == "eth_getProof" else nullcontext(),
-            urlopen(request, timeout=45) as response,
-        ):
-            data = json.load(response)
-    except HTTPError as exc:
-        raise RPCFailure(f"{method}: HTTP {exc.code}") from exc
-    except OSError as exc:
-        raise RPCFailure(f"{method} 网络连接失败或超时") from exc
-    except ValueError as exc:
-        raise RPCFailure(f"{method} 响应无法解析") from exc
+    meter = CURRENT.get()
+    for attempt in range(3):
+        try:
+            with _PROOF_LOCK if method == "eth_getProof" else nullcontext():
+                cap = meter.begin_call() if meter else None
+                timeout = min(45, meter.remaining()) if meter else 45
+                with urlopen(request, timeout=timeout) as response:
+                    if meter:
+                        body = response.read(cap + 1)
+                        meter.add_bytes(len(body))
+                        data = json.loads(body)
+                    else:
+                        data = json.load(response)
+            break
+        except HTTPError as exc:
+            raise RPCFailure(f"{method}: HTTP {exc.code}") from exc
+        except (OSError, IncompleteRead) as exc:
+            reason = exc.reason if isinstance(exc, URLError) else exc
+            # Only retry interrupted reads within one job. Preserve the exact provider,
+            # block selector and parameters and charge every attempt to the same meter.
+            transient = isinstance(
+                reason, (ConnectionError, TimeoutError, ssl.SSLEOFError, IncompleteRead)
+            )
+            if isinstance(reason, IncompleteRead) and meter:
+                meter.add_bytes(len(reason.partial))
+            if meter is None or method not in _WEB_READS or not transient or attempt == 2:
+                raise RPCFailure(f"{method} 网络连接失败或超时") from exc
+            time.sleep(min(0.35 * (2**attempt), meter.remaining()))
+        except ValueError as exc:
+            raise RPCFailure(f"{method} 响应无法解析") from exc
     if not isinstance(data, dict) or data.get("id") != 1 or data.get("jsonrpc") != "2.0":
         raise RPCFailure(f"{method} JSON-RPC 响应格式错误")
     error = data.get("error")
@@ -173,11 +208,12 @@ def verified_alloc(snapshot, expected_hash=None):
     storage_root = raw(proof["storageHash"], 32)
     if balance != qty(proof["balance"]) or nonce != qty(proof["nonce"]):
         raise ValueError("balance or nonce differs from eth_getProof")
-    if digest(code) != raw(proof["codeHash"], 32):
-        raise ValueError("code hash mismatch")
     leaf = proven(raw(header["stateRoot"], 32), address, proof["accountProof"])
     if not leaf:
         raise ValueError("account absent at this block, nothing to restore")
+    # A proven absence has no bytecode hash. Some clients return a zero sentinel.
+    if digest(code) != raw(proof["codeHash"], 32):
+        raise ValueError("code hash mismatch")
     if leaf != rlp.encode([nonce, balance, storage_root, digest(code)]):
         raise ValueError("account proof does not match block state root")
 

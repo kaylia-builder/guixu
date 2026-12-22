@@ -2,27 +2,44 @@
 
 ## Local web rehearsal
 
-**[中文上手与验收指南](P1.zh.md)** · [Open the local app](http://127.0.0.1:8765/)
+**[中文上手与验收指南](P1.zh.md)** · [Open the local app](http://127.0.0.1:8765/) · [P1.7 邀请版预览与自检](P1.7.zh.md)
 
 After [setup](RESTORE.zh.md#新环境安装), run `.venv/bin/python -m guixu.web --open`
 from the repository root. On a configured Mac you can also use the
 [Finder launcher](MIGRATION.zh.md#网页版测试账户预演). The service only listens on loopback.
 
-* For an offline walkthrough, choose **ERC-721 #1123 · 单枚授权** under **数据来源**.
-  Verify the historical proofs first, then explicitly assume old-key authorization
-  to simulate a switch, transfers, revocation and rollback on local chain 31337.
-* For current mainnet state, enter a **public Ethereum address**. Submitting it
-  shares the address and network origin with the selected RPC provider. Discovery
-  checks common contracts and recent events and verifies up to six additional
-  groups. Unlisted balances and approvals remain unknown.
+* Enter a **public Ethereum mainnet address** in **钱包检测** and click **开始检测**.
+  The selected RPC provider sees the address and network origin. Check the
+  verified block, account type, balance, assets and approvals. Discovery can
+  verify up to six extra groups. Unlisted balances and approvals remain unknown.
+* For an eligible account, explicitly assume old-key authorization to simulate
+  a switch, transfers, revocation and rollback on isolated chain 31337.
+  Contract and delegated accounts receive read-only results.
+* **离线演示** in the footer opens a separate historical example. The live
+  workflow never substitutes an archived account when a mainnet request fails.
 * **测试账户** runs a separate experiment with a new test wallet. Public snapshots
   expire after 10 minutes. Finished test jobs expire after 30 minutes. Save HTML
-  and JSON locally to keep the evidence.
+  and JSON locally to keep the evidence. **清除本页数据** removes this tab's
+  completed jobs, snapshots and temporary results. Downloads stay on your device.
 
 No real wallet key or signature is required. Nothing is broadcast. Results depend
 on a single provider's block header, the proven state subset and an experimental
 wallet. Simulated calls as an approved operator do not prove control or access
 through Permit2 or a marketplace.
+
+### Invited beta candidate
+
+After the same local setup, run `.venv/bin/python -m guixu.web --preview` and
+open [the loopback preview](http://127.0.0.1:8788/). Enter your own public
+address and confirm the selected RPC provider for this read. The sandbox
+runs locally without an identity provider. Never expose either loopback UI to the Internet.
+
+For the separate Access-protected origin, install `uv sync --locked --extra beta`
+and run `.venv/bin/python -m guixu.readiness` from the checkout root. The default
+check runs offline and reports `walletFlow: NOT_RUN`. Add `--rpc drpc` for a
+read-only mainnet check of a public address outside the archives. A local pass leaves
+public deployment, real-device acceptance and P1.6 reliability validation open.
+See [the operator guide](P1.7.zh.md) for the trust boundary, limits and rollback.
 
 **[第二阶段 · 本地抗量子迁移实验](MIGRATION.zh.md)** · `guixu migrate-local --help`
 

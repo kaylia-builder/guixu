@@ -134,6 +134,21 @@ def test_absent(chain, monkeypatch):
     monkeypatch.setattr(mainnet, "capture", lambda *_: wallet)
     assert web.read_account(ADDRESS, build=True)[0] == 404
 
+    # Clients may return zero sentinel hashes when the trie proves absence.
+    wallet.update(nonce="0x0", balance="0x0", code="0x")
+    wallet["proof"].update(
+        balance="0x0", nonce="0x0", codeHash="0x" + "00" * 32, storageHash="0x" + "00" * 32
+    )
+    code, data = web.read_account(ADDRESS, build=True)
+    assert code == 404 and "未找到" in data["error"] and "snapshot" not in data
+
+
+def test_existing_wallet_with_sentinel_code_hash_is_not_treated_as_absent(chain):
+    rows, _ = chain
+    rows[ADDRESS]["proof"]["codeHash"] = "0x" + "00" * 32
+    status, data = web.read_account(ADDRESS, build=True)
+    assert status == 502 and "review" not in data
+
 
 def test_frozen_rehearsal(chain, monkeypatch):
     saved = []
@@ -356,6 +371,14 @@ def test_proof_plan_reports_progress_without_crossing_accounts(chain):
     assert status == 200, data
     assert any("证明" in s and "2/3" in s for s in events)
     assert "重放" in events[-1]
+    # Balance, classification and block should be visible while asset discovery is pending.
+    assert any(
+        f"#{data['block']}" in s
+        and data["kind"] in s
+        and f"{data['eth']} ETH" in s
+        and "补齐" in s
+        for s in events
+    )
     assert all("0x" not in s for s in events)
 
 

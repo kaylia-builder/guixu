@@ -24,7 +24,12 @@ function renderStatement(article, record, json) {
   }
   const { overview, groups, title, positions, fees } = record.review;
   const conditional = overview.mode === "CONDITIONAL";
+  const accountOnly = overview.mode === "ACCOUNT_ONLY";
   const head = add(article, "div", undefined, "gx-summary");
+  if (record.executionHost === "INVITED_SERVER")
+    add(head, "small", "邀请测试 · 在测试服务器的沙盒执行，尚未完成开发网实际迁移对照。");
+  if (record.executionHost === "LOCAL_PREVIEW")
+    add(head, "small", "邀请版 · 本机预览，尚未完成开发网实际迁移对照。");
   add(head, "small", "GUIXU  /  " + overview.source + "  ·  #" + record.block);
   add(head, "h2", title);
   add(head, "code", record.address);
@@ -35,18 +40,23 @@ function renderStatement(article, record, json) {
     add(metric, "dd", value);
   }
   metric("初始余额", overview.balanceEth + " ETH");
-  metric(
-    "有效授权",
-    overview.activeGrants ? "已核验 " + overview.activeGrants + " 组" : "已查范围内未确认",
-  );
-  const fee = fees.migration;
-  if (fee?.chargedWei != null) metric("切换扣费", fee.chargedWei + " wei");
-  else metric("切换费用", conditional ? "未结算" : "未预演");
+  if (accountOnly) {
+    metric("Nonce", record.nonce);
+    metric("账户代码", record.bytes + " 字节");
+  } else {
+    metric(
+      "有效授权",
+      overview.activeGrants ? "已核验 " + overview.activeGrants + " 组" : "已查范围内未确认",
+    );
+    const fee = fees.migration;
+    if (fee?.chargedWei != null) metric("切换扣费", fee.chargedWei + " wei");
+    else metric("切换费用", conditional ? "未结算" : "未预演");
+  }
   add(
     head,
     "p",
     conditional
-      ? "仅在本地假设旧密钥授权。未验证真实控制权，链上状态未改变。"
+      ? "仅在沙盒假设旧密钥授权。未验证真实控制权，链上状态未改变。"
       : "仅完成所列读取。未验证真实控制权，未执行权限切换。",
   );
 
@@ -107,9 +117,9 @@ function renderStatement(article, record, json) {
     add(article, "p", "按资产和授权对象分组。每组从独立副本开始，未列出的余额与权限未知。", "gx-note");
     for (const p of positions) group(p.group, p);
   }
-  add(article, "h3", "费用和核验范围");
+  add(article, "h3", accountOnly ? "账户与核验范围" : "费用和核验范围");
   for (const name of ["费用与准备", "发现范围", "账户与资产", "前提与限制", "快照与证明"]) group(name);
   const raw = add(article, "details", undefined, "gx-raw");
-  add(raw, "summary", "展开原始证据与费用明细");
+  add(raw, "summary", accountOnly ? "展开账户核验记录" : "展开原始证据与费用明细");
   add(raw, "pre", json);
 }

@@ -9,6 +9,9 @@ build/
 dist/
 .DS_Store
 .env*
+deploy/*.env
+deploy/*.json
+deploy/cloudflared.yml
 
 node_modules/
 

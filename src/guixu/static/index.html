@@ -7,7 +7,7 @@
     <meta name="site-kind" content="software" />
     <meta
       name="description"
-      content="在本机核对以太坊公开地址或离线样本，预演密钥切换、资产转移与授权操作。无需私钥，不广播交易。"
+      content="核对以太坊公开快照，在沙盒中预演密钥切换、资产转移与授权操作。无需私钥，不广播交易。"
     />
     <meta name="theme-color" content="#f6f8f7" />
     <title>归墟 GUIXU · 抗量子迁移预演</title>
@@ -60,7 +60,7 @@
           >归墟 <span>GUIXU</span>
         </a>
         <div class="modes" role="group" aria-label="选择预演方式">
-          <button id="publicMode" aria-controls="lookup" aria-pressed="true">公开地址与样本</button>
+          <button id="publicMode" aria-controls="lookup" aria-pressed="true">钱包检测</button>
           <button id="testMode" aria-controls="testArea" aria-pressed="false">测试账户</button>
         </div>
         <button id="historyBtn" hidden>
@@ -72,6 +72,9 @@
       </nav>
     </header>
     <main id="main" class="wrap" tabindex="-1">
+      <p id="clearSuccess" role="status" hidden>
+        已清除本页的快照、报告和测试记录。已下载的文件仍在设备上。
+      </p>
       <section class="hero" data-enter>
         <canvas id="orbit" aria-hidden="true"></canvas>
         <div class="intro">
@@ -80,10 +83,7 @@
           </div>
           <div id="publicIntro">
             <h1>抗量子迁移预演</h1>
-            <p>用以太坊公开地址或 7 个离线样本，检查切换密钥后的资产转移、有效授权和费用。</p>
-            <button id="chooseSource" class="primary">
-              选择地址或样本<svg><use href="#arrow" /></svg>
-            </button>
+            <p>输入你的以太坊钱包地址，检查资产与授权，预演换密钥后能否转账。</p>
             <div class="hint">
               <svg><use href="#shield" /></svg>无需连接钱包或签名，交易不会广播
             </div>
@@ -108,13 +108,53 @@
         </div>
       </section>
       <section class="panel" id="lookup">
-        <h2 class="step-title"><span>1</span>核对钱包快照</h2>
-        <div class="source-grid">
-          <label
-            >数据来源
-            <select id="sample">
-              <option value="">联网查询公开地址</option>
-              <optgroup label="离线公开样本">
+        <p id="walletUnavailable" role="status" hidden>
+          本站已暂停钱包检测，未向节点发送任何地址。请稍后重试。
+        </p>
+        <form id="addressForm" autocomplete="off" novalidate>
+          <div id="liveOptions">
+            <div class="wallet-heading">
+              <h2 class="step-title"><span>1</span><label for="publicAddress">以太坊钱包地址</label></h2>
+              <label id="nodeOptions"
+                >主网节点
+                <select id="provider">
+                  <option value="drpc">dRPC</option>
+                  <option value="publicnode">PublicNode</option>
+                </select>
+              </label>
+            </div>
+            <input
+              id="publicAddress"
+              spellcheck="false"
+              autocapitalize="off"
+              autocomplete="off"
+              aria-describedby="safety privacy readStatus"
+              placeholder="粘贴 0x 开头的 42 位地址"
+              required
+            />
+            <p id="safety" class="note">只填公开地址，请勿输入私钥或助记词。</p>
+            <label class="discovery">
+              <input type="checkbox" id="discover" checked aria-describedby="scopeHint" />
+              自动发现代币、NFT 与授权
+            </label>
+            <p id="scopeHint" class="note">
+              核对 8 项基础查询，另查最多 6 组资产与授权。通常需要几分钟，未列出的资产仍未知。
+            </p>
+            <p class="note" id="privacy"></p>
+            <label class="discovery" id="consentLabel" hidden>
+              <input type="checkbox" id="rpcConsent" aria-describedby="privacy" />
+              我同意将此地址发送至所选节点，进行本次只读检测
+            </label>
+          </div>
+          <div id="archiveOptions" hidden>
+            <div class="wallet-heading">
+              <h2 class="step-title">离线演示</h2>
+              <button id="backToWallet" type="button">返回钱包检测</button>
+            </div>
+            <label for="sample">选择历史案例</label>
+            <select id="sample" autocomplete="off">
+              <option value="">返回钱包检测</option>
+              <optgroup label="历史区块">
                 <option value="core">ETH 和 WETH · 8 项主网查询</option>
                 <option value="usdc">USDC · 有限额度</option>
                 <option value="weth-limited">WETH · 有限额度</option>
@@ -124,40 +164,11 @@
                 <option value="bayc">BAYC #518 · 全系列授权</option>
               </optgroup>
             </select>
-          </label>
-          <label id="nodeOptions"
-            >主网节点
-            <select id="provider">
-              <option value="drpc">dRPC</option>
-              <option value="publicnode">PublicNode</option>
-            </select>
-          </label>
-        </div>
-        <p id="archiveNotice" class="note" hidden>
-          离线复核固定区块的公开证明，不访问主网。仅覆盖所选样本，无法代表当前持仓或真实控制权。
-        </p>
-        <form id="addressForm" autocomplete="off" novalidate>
-          <div id="liveOptions">
-            <label class="address-label" for="publicAddress">以太坊公开地址</label>
-            <input
-              id="publicAddress"
-              spellcheck="false"
-              autocapitalize="off"
-              aria-describedby="privacy readStatus"
-              placeholder="0x 开头的 42 位地址"
-              required
-            />
-            <p class="note" id="privacy">
-              所选节点将收到公开地址和网络来源，不会自动切换。请勿输入私钥或助记词。
-            </p>
-            <label class="discovery"
-              ><input type="checkbox" id="discover" checked />自动发现代币、NFT 与授权</label
-            >
-            <p id="scopeHint" class="note">
-              在 8 项基础查询之外筛选常用合约和近期事件，最多深入核验 6 组资产与授权。可能需要几分钟。
+            <p id="archiveNotice" class="note">
+              仅复核这个案例在历史区块的记录，无法反映你的钱包或当前持仓。
             </p>
           </div>
-          <button type="submit" id="readBtn">构建并核对</button>
+          <button type="submit" id="readBtn">开始检测</button>
         </form>
         <p id="readStatus" role="status"></p>
         <div id="accountResult" hidden>
@@ -165,8 +176,8 @@
             <h2 class="step-title"><span>2</span>运行条件预演</h2>
             <code id="boundAccount"></code>
             <p>
-              使用临时测试密钥在本地链 31337 切换权限，分别试转 ETH
-              和已核验资产。不会补款或广播，也无法验证真实控制权。快照在本机内存中保留 10 分钟。
+              使用临时测试密钥在沙盒链 31337 切换权限，分别试转 ETH
+              和已核验资产。不会补款或广播，也无法验证真实控制权。快照在服务内存中最多保留 10 分钟。
             </p>
             <label><input id="assume" type="checkbox" /> 我理解并假设旧密钥已授权，仅用于本次模拟</label>
             <button class="primary" id="simulate" disabled>运行条件预演</button>
@@ -174,7 +185,7 @@
           </section>
           <section id="statement" hidden>
             <div class="report-tools">
-              <h2 class="step-title"><span>3</span>查看报告</h2>
+              <h2 class="step-title" id="reportTitle">钱包检测报告</h2>
               <button id="reportHtml">下载离线报告</button>
               <button id="evidence" hidden>下载证据 JSON</button>
             </div>
@@ -231,7 +242,7 @@
             <summary>查看余额和交易凭据</summary>
             <p>付款账户剩余测试 ETH</p>
             <code id="balance"></code>
-            <p>本地收款地址</p>
+            <p>沙盒收款地址</p>
             <code id="recipient"></code>
             <p>新密钥交易哈希</p>
             <code id="tx"></code>
@@ -240,10 +251,36 @@
           </details>
         </section>
       </div>
+      <div id="pilotNotice" hidden>
+        <strong>邀请测试</strong>
+        <p>请求经 Cloudflare 发往测试服务器。尚未完成开发网实际迁移对照，预演结果不保证主网迁移成功。</p>
+        <details>
+          <summary>数据去向与保留时间</summary>
+          <p>
+            <span id="accessInfo">Cloudflare 处理登录和访问请求。</span>归墟只在服务内存暂存快照（最多 10
+            分钟）、查询结果（最多 60 秒）和测试账户报告（最多 30
+            分钟）。当前页面和下载文件会保留已显示的数据。
+          </p>
+          <p>可在页底清除本页记录。第三方日志的保留时间取决于各自政策，归墟不能删除这些日志。</p>
+        </details>
+      </div>
     </main>
     <footer class="wrap">
-      <span>GUIXU　/　EELS Bogota</span><span>交易仅在本机执行，不会广播上链</span>
+      <span>GUIXU　/　EELS Bogota</span><span>交易仅在沙盒执行，不会广播上链</span>
+      <button id="demoMode">离线演示</button>
+      <button id="clearBtn">清除本页数据</button>
     </footer>
+    <dialog id="clearDialog" aria-labelledby="clearTitle" aria-describedby="clearInfo">
+      <div class="panelHead"><h2 id="clearTitle">清除本页数据？</h2></div>
+      <p id="clearInfo">
+        将删除本页在归墟暂存的快照、报告和测试记录，并重置页面。操作无法撤销。已下载的文件和第三方日志不受影响。
+      </p>
+      <p id="clearError" role="alert"></p>
+      <div class="actions">
+        <button id="cancelClear" autofocus>取消</button>
+        <button id="clearNow">确认清除</button>
+      </div>
+    </dialog>
     <dialog id="dialog" aria-labelledby="dialogTitle">
       <div class="panelHead">
         <h2 id="dialogTitle"></h2>
@@ -252,18 +289,20 @@
         </button>
       </div>
       <section id="help">
-        <h3>如何查看自己的账户？</h3>
-        <p>
-          在「公开地址与样本」选择联网查询，输入公开地址。节点会看到地址和网络来源。先核对快照，确认授权假设后才能在副本中预演。
-        </p>
+        <div id="liveHelp">
+          <h3>如何查看自己的账户？</h3>
+          <p>
+            在「钱包检测」粘贴以太坊主网地址。阅读数据去向，点「开始检测」。先查看只读结果，确认旧密钥授权假设后才能在副本中预演。
+          </p>
+        </div>
         <h3>如何离线体验？</h3>
         <p>
-          从「数据来源」选择内置公开样本。它们使用历史证明，无需访问节点。只读与条件预演报告均可下载，快照在本机内存保留
+          在页底点「离线演示」，再选择历史案例。它们使用历史证明，无需访问主网节点。只读与条件预演报告均可下载，快照在服务内存最多保留
           10 分钟，下载文件会保留地址和余额。
         </p>
         <h3>测试账户有什么区别？</h3>
         <p>
-          点击「使用测试账户预演」。归墟会在本机创建一个持有 10 测试 ETH
+          点击「使用测试账户预演」。归墟会在沙盒创建一个持有 10 测试 ETH
           的临时账户。你无需提供地址、助记词或签名。
         </p>
         <h3>迁移后会发生什么？</h3>
