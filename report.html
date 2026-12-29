@@ -1,0 +1,808 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#102f28">
+  <meta name="description" content="归墟公开样本。查看以太坊区块 26,679,832 的账户副本如何在沙盒中切换密钥、验证试转与故障回滚。">
+  <title>以太坊抗量子迁移预演报告 · 公开样本 | 归墟 GUIXU</title>
+  <style>
+.gx-report, .gx-report * { box-sizing: border-box; }
+.gx-report { font-style: normal; font-variant: tabular-nums; font-size-adjust: none; font-language-override: normal; font-kerning: auto; font-optical-sizing: auto; font-feature-settings: normal; font-variation-settings: normal; font-weight: normal; font-stretch: normal; font-size: 15px; line-height: 1.65; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; color: rgb(21, 60, 51); max-width: 1000px; margin: 20px auto 8px; overflow-wrap: anywhere; }
+.gx-report h1, .gx-report h2, .gx-report p, .gx-report dl, .gx-report dd, .gx-report dt, .gx-report details { padding: 0px; margin: 0px; }
+.gx-report code, .gx-report pre { font: 13px / 1.65 ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+.gx-report code { display: block; color: rgb(77, 102, 94); }
+.gx-report .gx-summary { background: rgb(10, 57, 47); padding: 24px 26px; border-radius: 14px; color: rgb(248, 255, 251); }
+.gx-report .gx-summary > small { font-size: 13px; font-weight: 650; color: rgb(152, 235, 203); letter-spacing: 0.06em; }
+.gx-report h1 { font-size: 24px; line-height: 1.4; margin: 7px 0px; }
+.gx-report .gx-summary code { color: rgb(188, 231, 217); }
+.gx-report .gx-summary p { font-size: 14px; color: rgb(214, 236, 227); }
+.gx-report .gx-metrics { display: grid; grid-template-columns: 1.25fr 0.9fr 1.25fr; gap: 16px; margin: 18px 0px; padding: 16px 0px; border-block: 1px solid rgb(56, 112, 100); }
+.gx-report .gx-metrics div { display: block; min-width: 0px; padding: 0px; border: 0px; }
+.gx-report .gx-metrics dt { font-weight: 500; min-width: 0px; font-size: 13px; color: rgb(188, 231, 217); }
+.gx-report .gx-metrics dd { font-size: 17px; font-weight: 600; color: rgb(255, 255, 255); margin-top: 4px; }
+.gx-report h2 { margin: 24px 0px 10px; font-size: 18px; }
+.gx-report .gx-note { font-size: 14px; color: rgb(83, 108, 98); margin-bottom: 12px; }
+.gx-report .gx-row { display: grid; grid-template-columns: minmax(0px, 155px) auto minmax(0px, 1fr); align-items: start; gap: 8px 14px; padding: 14px 0px; border-top: 1px solid rgb(225, 235, 230); break-inside: avoid; }
+.gx-report .gx-copy p, .gx-report .gx-branch p { margin: 0px; color: rgb(61, 84, 78); }
+.gx-report .gx-copy code { margin-top: 6px; }
+.gx-report .gx-state { display: inline-flex; align-items: center; font-size: 13px; font-weight: 500; background: rgb(242, 244, 244); color: rgb(71, 90, 83); padding: 2px 9px; border-radius: 6px; white-space: nowrap; }
+.gx-report [data-state="失败"], .gx-report [data-state="仍有授权"] { background: rgb(252, 233, 228); color: rgb(152, 53, 30); }
+.gx-report [data-state="已验证"], .gx-report [data-state="按预期拒绝"], .gx-report [data-state="回滚生效"], .gx-report [data-state="沙盒到账"], .gx-report [data-state="试转到账"] { background: rgb(225, 245, 236); color: rgb(9, 96, 71); }
+.gx-report [data-state="条件模拟"], .gx-report [data-state="已模拟"], .gx-report [data-state="只读"] { background: rgb(230, 237, 251); color: rgb(40, 84, 149); }
+.gx-report [data-state="未知"], .gx-report [data-state="参考估算"] { background: rgb(255, 241, 219); color: rgb(119, 67, 2); }
+.gx-report details { border: 1px solid rgb(219, 231, 225); border-radius: 10px; margin-top: 8px; background: rgb(255, 255, 255); }
+.gx-report summary { cursor: pointer; display: flex; align-items: center; gap: 12px; list-style: none; min-height: 52px; padding: 12px 16px; color: rgb(23, 68, 56); font-size: 15px; font-weight: 550; }
+.gx-report summary::-webkit-details-marker { display: none; }
+.gx-report summary:hover, .gx-report details[open] > summary { background: rgb(239, 247, 243); border-radius: 9px; }
+.gx-report summary:focus-visible { outline: 3px solid rgb(8, 119, 91); outline-offset: 2px; }
+.gx-report summary::after { content: ""; border-style: solid; border-color: rgb(70, 129, 112); border-image: none; border-width: 0px 1.6px 1.6px 0px; width: 7px; height: 7px; transform: rotate(45deg); flex: 0 0 auto; margin: 0px 3px 4px 1px; }
+.gx-report details[open] > summary::after { transform: rotate(225deg); margin-top: 8px; }
+.gx-report summary > :first-child { margin-right: auto; min-width: 0px; }
+.gx-report summary small { display: block; font-weight: 400; color: rgb(83, 108, 98); font-size: 14px; }
+.gx-report details .gx-row { margin: 0px 16px; }
+.gx-report .gx-branch p { padding: 14px 16px 0px; }
+.gx-report .gx-branch code { padding: 6px 16px 14px; }
+.gx-report .gx-raw summary { justify-content: space-between; }
+.gx-report pre { padding: 0px 16px; font-size: 12px; }
+@media (max-width: 680px) {
+  .gx-report .gx-summary { padding: 18px 15px; }
+  .gx-report h1 { font-size: 20px; }
+  .gx-report .gx-summary > small { font-size: 12px; letter-spacing: 0.02em; }
+  .gx-report .gx-metrics { display: flex; flex-direction: column; gap: 10px; margin: 14px 0px; padding: 13px 0px; }
+  .gx-report .gx-metrics div { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; flex-wrap: wrap; }
+  .gx-report .gx-metrics dd { font-size: 14px; margin: 0px; }
+  .gx-report .gx-row { grid-template-columns: minmax(0px, 1fr) auto; gap: 6px; font-size: 14px; }
+  .gx-report .gx-copy { grid-column: 1 / -1; }
+  .gx-report summary { padding: 12px; gap: 8px; font-size: 14px; }
+  .gx-report details .gx-row { margin: 0px 12px; }
+  .gx-report .gx-state { font-size: 12px; padding-inline: 6px; }
+}
+@media print {
+  .gx-report .gx-raw { display: none; }
+  .gx-report .gx-summary, .gx-report .gx-summary * { background: rgb(255, 255, 255); color: rgb(16, 47, 40) !important; }
+  .gx-report summary { break-after: avoid; }
+  .gx-report details::details-content { display: block; content-visibility: visible; }
+  .gx-report details { break-inside: auto; }
+}
+.gx-report.gx-migration { min-width: 0px; color: rgb(23, 60, 50); padding: 0px 1px; }
+.gx-report .gx-lead { padding: 25px 28px; border-radius: 16px; background: rgb(232, 246, 239); border: 1px solid rgb(194, 229, 211); }
+.gx-report .gx-lead[data-result="UNKNOWN"] { background: rgb(241, 245, 244); border-color: rgb(212, 223, 219); }
+.gx-report .gx-lead[data-result="LIMITED"] { background: rgb(255, 246, 227); border-color: rgb(239, 220, 174); }
+.gx-report .gx-lead[data-result="FAILED"] { background: rgb(255, 241, 237); border-color: rgb(242, 202, 188); }
+.gx-report .gx-lead small, .gx-report .gx-notice { color: rgb(72, 102, 93); font-size: 13px; }
+.gx-report .gx-lead h1 { margin: 6px 0px 14px; text-wrap: balance; word-break: keep-all; }
+.gx-report .gx-meta { display: flex; gap: 2px 16px; flex-wrap: wrap; }
+.gx-report .gx-meta span { white-space: nowrap; }
+.gx-report .gx-meta span:not(:last-child)::after { content: "·"; margin-left: 16px; }
+.gx-report .gx-verdict { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; font-size: 14px; }
+.gx-report .gx-verdict strong { font-size: 19px; letter-spacing: 0.01em; }
+.gx-report .gx-lead p { margin-top: 7px; }
+.gx-report .gx-sections { display: grid; grid-template-columns: minmax(0px, 1fr) minmax(0px, 1fr); gap: 28px 32px; margin: 28px 0px; }
+.gx-report .gx-part:last-child { grid-column: 1 / -1; }
+.gx-report .gx-part h2 { font-size: 17px; margin: 0px 0px 12px; }
+.gx-report .gx-part h2 b, .gx-report .gx-technical summary b { color: rgb(7, 118, 89); font-size: 13px; font-weight: 650; letter-spacing: 0.06em; margin-right: 12px; }
+.gx-report.gx-migration table { width: 100%; border-collapse: separate; border-spacing: 0px; margin: 0px; border: 1px solid rgb(220, 232, 226); border-radius: 10px; background: rgb(255, 255, 255); font-size: 14px; overflow: hidden; }
+.gx-report.gx-migration th, .gx-report.gx-migration td { padding: 10px 12px; text-align: left; line-height: 1.5; border-bottom: 1px solid rgb(230, 238, 233); vertical-align: middle; font-weight: 450; }
+.gx-report.gx-migration thead th { background: rgb(241, 247, 244); color: rgb(69, 103, 90); font-weight: 600; font-size: 13px; }
+.gx-report.gx-migration tbody th { color: rgb(55, 79, 72); font-weight: 500; }
+.gx-report.gx-migration tbody tr:last-child > * { border-bottom: 0px; }
+.gx-report.gx-migration table[aria-label="迁移费用"] tr > :not(:first-child) { text-align: right; }
+.gx-report.gx-migration table[aria-label="迁移前后对比"] tbody tr:first-child td:first-of-type, .gx-report.gx-migration table[aria-label="迁移前后对比"] tbody tr:nth-child(2) td:last-child { white-space: nowrap; }
+.gx-report.gx-migration .pass { color: rgb(4, 103, 78); }
+.gx-report.gx-migration .warn { color: rgb(135, 81, 5); background: rgb(255, 250, 237); }
+.gx-report.gx-migration .fail { color: rgb(152, 37, 11); background: rgb(254, 243, 239); }
+.gx-report.gx-migration h3 { margin: 14px 0px 2px; font-size: 14px; color: rgb(24, 61, 49); }
+.gx-report .gx-part p, .gx-report .gx-pro p { font-size: 14px; margin-top: 8px; color: rgb(67, 95, 86); }
+.gx-report .gx-part h3 + p { margin-top: 3px; }
+.gx-report .gx-part .gx-warning { font-weight: 600; color: rgb(135, 68, 29); }
+.gx-report .gx-pro { padding: 16px; }
+.gx-report .gx-pro a { color: rgb(8, 102, 79); text-underline-offset: 3px; }
+.gx-report .gx-pro code { margin: 6px 0px; color: rgb(65, 92, 82); }
+.gx-report .gx-trace { margin-top: 12px; background: rgb(245, 249, 247); padding: 16px; border-radius: 10px; font-size: 14px; }
+.gx-report .gx-trace > div { display: flex; align-items: center; justify-content: space-between; gap: 3px 12px; flex-wrap: wrap; margin-top: 12px; }
+.gx-report .gx-trace small { width: 100%; font-size: 13px; color: rgb(76, 103, 93); }
+.gx-report .gx-pro .gx-raw { margin: 18px 0px 0px; }
+.gx-report .gx-pro pre { max-height: 350px; overflow: auto; padding: 12px 16px; }
+.gx-report .gx-proof-download { display: flex; align-items: center; gap: 8px 18px; flex-wrap: wrap; margin-top: 16px; }
+.gx-report .gx-proof-download button { border: 1px solid rgb(12, 114, 86); color: rgb(10, 96, 74); border-radius: 9px; padding: 0px 15px; }
+.gx-report .gx-proof-download small { color: rgb(83, 104, 95); font-size: 13px; }
+.gx-report .gx-proof-download small:empty { display: none; }
+@media (max-width: 980px) {
+  .gx-report .gx-sections { grid-template-columns: minmax(0px, 1fr); gap: 24px; }
+}
+@media (max-width: 680px) {
+  .submit-row { gap: 8px; }
+  #demoRehearsal, #backToMigration { width: 100%; }
+  .gx-report .gx-lead { padding: 16px; }
+  .gx-report .gx-lead small { font-size: 12px; }
+  .gx-report .gx-verdict strong { font-size: 17px; }
+  .gx-report .gx-sections { margin: 22px 0px; }
+  .gx-report .gx-pro { padding: 12px; }
+  .gx-report.gx-migration th, .gx-report.gx-migration td { padding: 9px 8px; font-size: 13px; }
+  .gx-report.gx-migration tr > :first-child { width: 40%; }
+  .gx-report.gx-migration table[aria-label="迁移费用"] tr > :first-child, .gx-report.gx-migration table[aria-label="迁移前后对比"] tr > :first-child { width: 31%; }
+  .gx-report.gx-migration table[aria-label="迁移费用"] tr > :nth-child(2) { width: 26%; }
+}
+@media (max-width: 365px) {
+  .gx-report.gx-migration th, .gx-report.gx-migration td { padding: 9px 5px; font-size: 12px; }
+}
+@media print {
+  body[data-mode="public"]:has(.gx-migration) :is(header, .hero, #addressForm, .report-tools, footer, #pilotNotice, #readStatus, #resumeRead, .skip) { display: none !important; }
+  #lookup:has(.gx-migration), #statement:has(.gx-migration) { border-width: medium; border-style: none; border-color: currentcolor; border-image: none; box-shadow: none; padding: 0px; margin: 0px; }
+  .gx-report.gx-migration { margin: auto; }
+  .gx-report .gx-sections { display: block; margin: 12px 0px; }
+  .gx-report .gx-part { break-inside: avoid; margin: 18px 0px; }
+  .gx-report .gx-technical:not([open]), .gx-report .gx-proof-download { display: none; }
+  .gx-report .gx-lead { break-inside: avoid; }
+}
+body { margin: 0; padding: 0 clamp(12px, 4vw, 44px) 36px; color: #102f28; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; }
+header { max-width: 998px; margin: 0 auto; }
+nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 10px 0; border-bottom: 1px solid #dce8e2; }
+nav a { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; color: #08775b; text-decoration: none; font-size: 14px; font-weight: 550; }
+nav a:first-child { color: #102f28; }
+nav a:hover { text-decoration: underline; text-underline-offset: 5px; }
+a:focus-visible, pre:focus-visible { outline: 3px solid #08775b; outline-offset: 3px; }
+.gx-report .gx-lead h1 { word-break: normal; }
+.gx-report .gx-lead .gx-notice { margin-top: 14px; padding-top: 12px; border-top: 1px solid #bddfce; color: #284f44; font-size: 14px; }
+.gx-report .gx-lead .gx-notice strong { color: #80411d; }
+.gx-report .gx-verdict strong { color: #056149; }
+.gx-report .gx-part, .gx-report .gx-trace > div > * { min-width: 0; }
+.gx-report .gx-technical table a { display: inline-block; padding: 5px 0; }
+@media (max-width: 480px) {
+  .gx-report .gx-meta { gap: 3px 12px; }
+  .gx-report .gx-meta span:not(:last-child)::after { content: none; }
+  .gx-report .gx-lead h1 { font-size: 20px; }
+  .gx-report .gx-verdict { gap: 4px 10px; }
+  .gx-report .gx-trace { padding: 12px; }
+  .gx-report .gx-pro pre { padding: 10px; }
+}
+@media print {
+  body { padding: 0; }
+  header { display: none; }
+}
+  </style>
+</head>
+<body>
+<header>
+  <nav aria-label="报告导航">
+    <a href="./"><span aria-hidden="true">←</span>归墟首页</a>
+    <a href="report.json" download>下载报告 JSON<span aria-hidden="true">↓</span></a>
+  </nav>
+</header>
+<main>
+<article id="statementBody" class="gx-report gx-migration">
+  <div class="gx-lead" data-result="SUCCESS">
+    <small class="gx-meta"><span>归墟 GUIXU</span><span>公开样本</span><span>0xdb52…68b5</span><span>普通账户候选</span><span>预演于 2026-12-29</span></small>
+    <h1>Ethereum 抗量子迁移预演报告</h1>
+    <div class="gx-verdict"><span>沙盒实验结果</span><strong>🟢 条件迁移成功</strong></div>
+    <p>假设旧密钥已授权，实验钱包在账户副本上完成了密钥切换，地址保持不变。</p>
+    <p>两档试转从切换后的同一状态独立执行。按原余额，<strong>0.00001 ETH 试转到账，0.01 ETH 余额不足</strong>。只有在另一份副本中补充测试资金后，0.01 ETH 才转账成功。</p>
+    <p class="gx-notice">本次预演未改变真实账户状态，未消耗真实资产。真实授权和应用兼容性尚未验证。<strong>请勿据此充值、转账或签名。</strong></p>
+  </div>
+<div class="gx-sections">
+<section class="gx-part">
+<h2><span><b>01</b><span>账户信息</span></span></h2>
+<table aria-label="账户信息"><thead><tr><th scope="col">项目</th><th scope="col">内容</th></tr></thead><tbody><tr><th scope="row">账户地址</th><td>0xdb52…68b5</td></tr><tr><th scope="row">所属网络</th><td>Ethereum Mainnet</td></tr><tr><th scope="row">账户类型</th><td>普通账户（EOA 候选）</td></tr><tr><th scope="row">快照区块</th><td>26,679,832</td></tr><tr><th scope="row">预演时间</th><td>2026-12-29</td></tr><tr><th scope="row">迁移方案</th><td>ECDSA → leanSPHINCS</td></tr></tbody>
+</table>
+</section>
+<section class="gx-part">
+<h2><span><b>02</b><span>迁移前后对比</span></span></h2>
+<table aria-label="迁移前后对比"><thead><tr><th scope="col">检查项</th><th scope="col">迁移前</th><th scope="col">模拟迁移后</th></tr></thead><tbody><tr><th scope="row">钱包地址</th><td>0xdb52…68b5</td><td>保持不变</td></tr><tr><th scope="row">签名机制</th><td>ECDSA</td><td>leanSPHINCS</td></tr><tr><th scope="row">账户控制方式</th><td>原生密钥</td><td>委托钱包代码</td></tr><tr><th scope="row">新密钥控制能力</th><td>未启用</td><td class="pass">✅ 验证通过</td></tr><tr><th scope="row">原生 ECDSA 权限</th><td>启用</td><td>模拟禁用</td></tr></tbody>
+</table>
+</section>
+<section class="gx-part">
+<h2><span><b>03</b><span>迁移验证结果</span></span></h2>
+<table aria-label="迁移验证结果"><thead><tr><th scope="col">验证项目</th><th scope="col">结果</th></tr></thead><tbody><tr><th scope="row">账户状态复制与核验</th><td class="pass">✅ 通过</td></tr><tr><th scope="row">抗量子密钥切换</th><td class="pass">✅ 通过</td></tr><tr><th scope="row">新密钥签名验证</th><td class="pass">✅ 通过</td></tr><tr><th scope="row">原地址保持不变</th><td class="pass">✅ 通过</td></tr><tr><th scope="row">小额 ETH 转账</th><td class="pass">✅ 通过</td></tr><tr><th scope="row">0.01 ETH 转账</th><td class="warn">⚠️ 余额不足</td></tr><tr><th scope="row">补充测试资金后转账</th><td class="pass">✅ 通过</td></tr><tr><th scope="row">迁移失败回滚</th><td class="pass">✅ 通过</td></tr></tbody>
+</table>
+<h3>异常说明</h3>
+<p>0.01 ETH 试转未成功的原因是账户余额不足。新密钥签名验证正常，补充沙盒测试资金后转账成功。</p>
+</section>
+<section class="gx-part">
+<h2><span><b>04</b><span>迁移费用</span></span></h2>
+<table aria-label="迁移费用"><thead><tr><th scope="col">操作</th><th scope="col">Gas 消耗</th><th scope="col">预估费用</th></tr></thead><tbody><tr><th scope="row">钱包部署（参考）</th><td>689,952</td><td>0.00017367 ETH</td></tr><tr><th scope="row">初始委托（参考）</th><td>58,006</td><td>0.00001460 ETH</td></tr><tr><th scope="row">密钥切换与自检</th><td>954,848</td><td>0.00024035 ETH</td></tr><tr><th scope="row">迁移后小额转账</th><td>569,104</td><td>0.00014325 ETH</td></tr></tbody>
+</table>
+<p>当前快照余额足以支付模拟密钥切换费用。</p>
+<p>费用按照快照区块的基础 Gas 价格计算。实际主网迁移成本仍取决于最终协议和网络情况。</p>
+</section>
+<section class="gx-part">
+<h2><span><b>05</b><span>风险与建议</span></span></h2>
+<table aria-label="风险与建议"><thead><tr><th scope="col">风险项目</th><th scope="col">评估结果</th></tr></thead><tbody><tr><th scope="row">地址变化</th><td>本次预演未发生</td></tr><tr><th scope="row">新密钥无法使用</th><td>本次预演未发现</td></tr><tr><th scope="row">迁移中断</th><td>已验证权限和存储回滚</td></tr><tr><th scope="row">旧密钥真实失效</th><td>尚未验证</td></tr><tr><th scope="row">DeFi 及其他应用兼容性</th><td>本次未检测</td></tr><tr><th scope="row">主网实际迁移成功率</th><td>尚无充分数据</td></tr></tbody>
+</table>
+<h3>建议</h3>
+<p>该账户在当前实验规则下具备条件迁移能力。正式迁移前，仍需确认真实授权、最终协议及应用兼容性。</p>
+<p class="gx-warning">请勿依据本次预演结果进行充值、转账或签名。</p>
+</section></div>
+<details class="gx-technical">
+<summary><span><b>06</b><span>技术依据</span></span></summary>
+<div class="gx-pro">
+<table aria-label="技术依据"><thead><tr><th scope="col">协议</th><th scope="col">用途</th></tr></thead><tbody><tr><th scope="row"><a href="https://eips.ethereum.org/EIPS/eip-1186" target="_blank" rel="noopener noreferrer">EIP-1186</a></th><td>账户与存储状态证明</td></tr><tr><th scope="row"><a href="https://eips.ethereum.org/EIPS/eip-1898" target="_blank" rel="noopener noreferrer">EIP-1898</a></th><td>固定区块状态</td></tr><tr><th scope="row"><a href="https://eips.ethereum.org/EIPS/eip-7702" target="_blank" rel="noopener noreferrer">EIP-7702</a></th><td>账户代码委托</td></tr><tr><th scope="row"><a href="https://eips.ethereum.org/EIPS/eip-7851" target="_blank" rel="noopener noreferrer">EIP-7851</a></th><td>账户控制权限切换</td></tr><tr><th scope="row"><a href="https://eips.ethereum.org/EIPS/eip-8141" target="_blank" rel="noopener noreferrer">EIP-8141</a></th><td>帧交易与原子迁移</td></tr></tbody>
+</table>
+<p>执行环境为 EELS Bogota，沙盒链 ID 为 31337。</p>
+<p>EIP-7851、EIP-8141 目前仍为草案。所有结论仅适用于本次快照及实验规则。</p>
+<p>只核验输入地址自身。区块头与最终性依赖数据源，未独立验证主网共识。初始委托与旧密钥授权仅为假设。</p>
+<p>两个试转从同一切换后状态独立执行。回滚只检查委托和存储，交易计数和已结算的费用仍然变化。</p>
+<h3>区块哈希与状态证明范围</h3>
+<p>dRPC · 历史归档 · 2026-12-29 10:26:10 UTC</p>
+<p>已验证 1 个账户和 0 个存储槽。账户自身无代码，存储为空。</p>
+<code>区块哈希　0x4a2dfcafc619572a4ed794a7ae21dc297200d44326efb931d40b09ee96adffb7</code>
+<code>主网状态根　0x9af91523046927a54d8cc698e9a1ec9816e50130b11a3e207d5ce57804322fc9</code>
+<code>账户存储根　0x56e81f171bcc55a6ff8345e692c0f86e5b48e01b996cadc001622fb5e363b421</code>
+<code>副本状态根　0xd468d16635ae282d399458ac2d1ad8c38ecc297b4a77ef9a1b15b5772630d2f7</code>
+<code>EELS Bogota　58942c65b3f1e13b4fc513d5a0b0ab22455ae252</code>
+<h3>交易帧执行记录与 Gas 明细</h3>
+<p>区块基础费 251712295 wei / Gas，优先费为零。各次试转独立计费，不能直接相加。</p>
+<div class="gx-trace"><strong>原余额</strong>
+<div><b>密钥切换与自检</b><span>954,848 Gas · 240346981456160 wei</span><small>帧 1 通过 · 21,300 Gas　帧 2 通过 · 21,300 Gas　帧 3 通过 · 3,197 Gas　帧 4 通过 · 21,700 Gas　帧 5 通过 · 15,672 Gas</small></div>
+<div><b>故障回滚对照</b><span>758,816 Gas · 191003316842720 wei</span><small>帧 1 通过 · 21,300 Gas　帧 2 通过 · 21,300 Gas　帧 3 通过 · 3,197 Gas　帧 4 通过 · 21,700 Gas　帧 5 失败 · 1 Gas</small></div>
+<div><b>小额试转 · 0.00001 ETH</b><span>569,104 Gas · 143250473933680 wei</span><small>帧 1 通过 · 21,300 Gas　帧 2 通过 · 5,409 Gas　帧 3 通过 · 3,000 Gas</small></div>
+<div><b>试转 · 0.01 ETH</b><span>385,568 Gas · 97052206158560 wei</span><small>帧 1 通过 · 21,300 Gas　帧 2 通过 · 5,409 Gas　帧 3 失败 · 3,000 Gas</small></div></div>
+<div class="gx-trace"><strong>补充测试资金后</strong>
+<div><b>密钥切换与自检</b><span>954,848 Gas · 240346981456160 wei</span><small>帧 1 通过 · 21,300 Gas　帧 2 通过 · 21,300 Gas　帧 3 通过 · 3,197 Gas　帧 4 通过 · 21,700 Gas　帧 5 通过 · 15,672 Gas</small></div>
+<div><b>故障回滚对照</b><span>758,816 Gas · 191003316842720 wei</span><small>帧 1 通过 · 21,300 Gas　帧 2 通过 · 21,300 Gas　帧 3 通过 · 3,197 Gas　帧 4 通过 · 21,700 Gas　帧 5 失败 · 1 Gas</small></div>
+<div><b>小额试转 · 0.00001 ETH</b><span>569,104 Gas · 143250473933680 wei</span><small>帧 1 通过 · 21,300 Gas　帧 2 通过 · 5,409 Gas　帧 3 通过 · 3,000 Gas</small></div>
+<div><b>试转 · 0.01 ETH</b><span>569,168 Gas · 143266583520560 wei</span><small>帧 1 通过 · 21,300 Gas　帧 2 通过 · 5,409 Gas　帧 3 通过 · 3,000 Gas</small></div></div>
+<h3>回滚证据</h3>
+<p>故障对照中，末帧耗尽限定的 1 Gas，委托和存储已恢复。交易计数从 85 变为 86。</p>
+<code>沙盒交易哈希　0x1aadf1712e3b3a737e3079457b6f6687435b2dd29d91e628bc73b3c0ee779e30</code>
+<details class="gx-raw">
+<summary>原始 JSON（已隐藏完整地址与余额）</summary><pre tabindex="0" aria-label="报告 JSON 内容">{
+  "source": "PUBLIC_ARCHIVE",
+  "sourceChain": 1,
+  "provider": "dRPC",
+  "address": "0xdb52…68b5",
+  "time": "2026-12-29T10:26:10+00:00",
+  "block": 26679832,
+  "hash": "0x4a2dfcafc619572a4ed794a7ae21dc297200d44326efb931d40b09ee96adffb7",
+  "proof": {
+    "accounts": 1,
+    "slots": 0,
+    "mainnetRoot": "0x9af91523046927a54d8cc698e9a1ec9816e50130b11a3e207d5ce57804322fc9",
+    "storageRoot": "0x56e81f171bcc55a6ff8345e692c0f86e5b48e01b996cadc001622fb5e363b421",
+    "localRoot": "0xd468d16635ae282d399458ac2d1ad8c38ecc297b4a77ef9a1b15b5772630d2f7"
+  },
+  "kind": "普通账户（EOA 候选）",
+  "eligible": true,
+  "base_fee_wei": "251712295",
+  "executionChain": 31337,
+  "schema": "guixu.migration.v1",
+  "status": "SUCCESS",
+  "title": "🟢 条件迁移成功",
+  "conclusion": "在假设旧密钥已授权的情况下，该账户成功完成抗量子密钥切换，保留原有地址，新密钥可以正常发起 ETH 转账。",
+  "notice": "本次预演未改变真实账户状态，未消耗真实资产。",
+  "assumedAuthorization": true,
+  "engine": "EELS Bogota",
+  "revision": "58942c65b3f1e13b4fc513d5a0b0ab22455ae252",
+  "original": {
+    "migration": {
+      "status": "SUCCESS",
+      "funding": "SUFFICIENT",
+      "gasUsed": 954848,
+      "fee_wei": "240346981456160",
+      "gas_budget_wei": "392421481603360",
+      "amount_wei": "0",
+      "received_wei": null,
+      "stateRoot": "0x5ae0d63d892ee22be9b89984ef7c7056fa1e2b5fc43709c5975a854e361e31b6",
+      "transactionHash": "0x0b84690decdf2ec8a51dfd5746a457c97428eea487b4b6dd2609bb35ac6451dc",
+      "frames": [
+        {
+          "status": "0x1",
+          "gasUsed": 21300,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 21300,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 3197,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 21700,
+          "stateGasUsed": 97920
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 15672,
+          "stateGasUsed": 97920
+        }
+      ],
+      "nonceBefore": "85",
+      "nonceAfter": "86",
+      "codeBefore": "0xef0100",
+      "codeAfter": "0xef0101"
+    },
+    "rollback": {
+      "status": "FRAME_GAS_LIMIT_REACHED",
+      "funding": "SUFFICIENT",
+      "gasUsed": 758816,
+      "fee_wei": "191003316842720",
+      "gas_budget_wei": "392373152842720",
+      "amount_wei": "0",
+      "received_wei": null,
+      "stateRoot": "0x50fbfe47930c8dc73945c761d925b321c108da5bef588254528dbfa39ee1f0c0",
+      "transactionHash": "0x1aadf1712e3b3a737e3079457b6f6687435b2dd29d91e628bc73b3c0ee779e30",
+      "frames": [
+        {
+          "status": "0x1",
+          "gasUsed": 21300,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 21300,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 3197,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 21700,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x0",
+          "gasUsed": 1,
+          "stateGasUsed": 0
+        }
+      ],
+      "nonceBefore": "85",
+      "nonceAfter": "86",
+      "codeBefore": "0xef0100",
+      "codeAfter": "0xef0100",
+      "restored": true
+    },
+    "small_probe": {
+      "status": "SUCCESS",
+      "funding": "SUFFICIENT",
+      "gasUsed": 569104,
+      "fee_wei": "143250473933680",
+      "gas_budget_wei": "249768320945715",
+      "amount_wei": "10000000000000",
+      "received_wei": "10000000000000",
+      "stateRoot": "0x46f659ba81af61d4d1ed41c49e05470243d673453bdbe879b35576343efe8cd3",
+      "transactionHash": "0x536fe417a2cdb77f1cdaca9a409b0de10b8f400f65af60ef966fb658071858ad",
+      "frames": [
+        {
+          "status": "0x1",
+          "gasUsed": 21300,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 5409,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 3000,
+          "stateGasUsed": 183600
+        }
+      ],
+      "nonceBefore": "86",
+      "nonceAfter": "87",
+      "codeBefore": "0xef0101",
+      "codeAfter": "0xef0101"
+    },
+    "native_probe": {
+      "status": "INSUFFICIENT_TRANSFER_BALANCE",
+      "funding": "INSUFFICIENT_TRANSFER_BALANCE",
+      "gasUsed": 385568,
+      "fee_wei": "97052206158560",
+      "gas_budget_wei": "249768320945715",
+      "amount_wei": "10000000000000000",
+      "received_wei": "0",
+      "stateRoot": "0xe8d5e69e1431e9f2aa305cb327c69328d133fb281af525aabe03d08926d2f8ae",
+      "transactionHash": "0xdf4128404d7229bf634280a2f7f7a0529afe5154d92483cc99e0bd1d45c76be9",
+      "frames": [
+        {
+          "status": "0x1",
+          "gasUsed": 21300,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 5409,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x0",
+          "gasUsed": 3000,
+          "stateGasUsed": 0
+        }
+      ],
+      "nonceBefore": "86",
+      "nonceAfter": "87",
+      "codeBefore": "0xef0101",
+      "codeAfter": "0xef0101"
+    }
+  },
+  "funded": {
+    "migration": {
+      "status": "SUCCESS",
+      "funding": "SUFFICIENT",
+      "gasUsed": 954848,
+      "fee_wei": "240346981456160",
+      "gas_budget_wei": "392421481603360",
+      "amount_wei": "0",
+      "received_wei": null,
+      "stateRoot": "0x1ef89a4b6c8d89bb5001b96e24a9770c5a0fb61c2272a1b90b2e4115088c3c3a",
+      "transactionHash": "0x0b84690decdf2ec8a51dfd5746a457c97428eea487b4b6dd2609bb35ac6451dc",
+      "frames": [
+        {
+          "status": "0x1",
+          "gasUsed": 21300,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 21300,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 3197,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 21700,
+          "stateGasUsed": 97920
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 15672,
+          "stateGasUsed": 97920
+        }
+      ],
+      "nonceBefore": "85",
+      "nonceAfter": "86",
+      "codeBefore": "0xef0100",
+      "codeAfter": "0xef0101"
+    },
+    "rollback": {
+      "status": "FRAME_GAS_LIMIT_REACHED",
+      "funding": "SUFFICIENT",
+      "gasUsed": 758816,
+      "fee_wei": "191003316842720",
+      "gas_budget_wei": "392373152842720",
+      "amount_wei": "0",
+      "received_wei": null,
+      "stateRoot": "0x4fbba105c5bc7f38baace7443a08f9c39eadec8eac3d258343c89a712567135c",
+      "transactionHash": "0x1aadf1712e3b3a737e3079457b6f6687435b2dd29d91e628bc73b3c0ee779e30",
+      "frames": [
+        {
+          "status": "0x1",
+          "gasUsed": 21300,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 21300,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 3197,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 21700,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x0",
+          "gasUsed": 1,
+          "stateGasUsed": 0
+        }
+      ],
+      "nonceBefore": "85",
+      "nonceAfter": "86",
+      "codeBefore": "0xef0100",
+      "codeAfter": "0xef0100",
+      "restored": true
+    },
+    "small_probe": {
+      "status": "SUCCESS",
+      "funding": "SUFFICIENT",
+      "gasUsed": 569104,
+      "fee_wei": "143250473933680",
+      "gas_budget_wei": "249768320945715",
+      "amount_wei": "10000000000000",
+      "received_wei": "10000000000000",
+      "stateRoot": "0xc4eaf51b8b113ad8112dd4e290641f5b9a235dd6d2f82bc9401cde582702bf73",
+      "transactionHash": "0x536fe417a2cdb77f1cdaca9a409b0de10b8f400f65af60ef966fb658071858ad",
+      "frames": [
+        {
+          "status": "0x1",
+          "gasUsed": 21300,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 5409,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 3000,
+          "stateGasUsed": 183600
+        }
+      ],
+      "nonceBefore": "86",
+      "nonceAfter": "87",
+      "codeBefore": "0xef0101",
+      "codeAfter": "0xef0101"
+    },
+    "native_probe": {
+      "status": "SUCCESS",
+      "funding": "SUFFICIENT",
+      "gasUsed": 569168,
+      "fee_wei": "143266583520560",
+      "gas_budget_wei": "249768320945715",
+      "amount_wei": "10000000000000000",
+      "received_wei": "10000000000000000",
+      "stateRoot": "0x3368e361940063242c8082485a09e4695029079ce7581234796e3cf0f31ac3fd",
+      "transactionHash": "0xdf4128404d7229bf634280a2f7f7a0529afe5154d92483cc99e0bd1d45c76be9",
+      "frames": [
+        {
+          "status": "0x1",
+          "gasUsed": 21300,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 5409,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 3000,
+          "stateGasUsed": 183600
+        }
+      ],
+      "nonceBefore": "86",
+      "nonceAfter": "87",
+      "codeBefore": "0xef0101",
+      "codeAfter": "0xef0101"
+    }
+  },
+  "sections": [
+    {
+      "title": "账户信息",
+      "headers": [
+        "项目",
+        "内容"
+      ],
+      "rows": [
+        [
+          "账户地址",
+          "0xdb52…68b5"
+        ],
+        [
+          "所属网络",
+          "Ethereum Mainnet"
+        ],
+        [
+          "账户类型",
+          "普通账户（EOA 候选）"
+        ],
+        [
+          "快照区块",
+          "26,679,832"
+        ],
+        [
+          "预演时间",
+          "2026-12-29"
+        ],
+        [
+          "迁移方案",
+          "ECDSA → leanSPHINCS"
+        ]
+      ],
+      "notes": []
+    },
+    {
+      "title": "迁移前后对比",
+      "headers": [
+        "检查项",
+        "迁移前",
+        "模拟迁移后"
+      ],
+      "rows": [
+        [
+          "钱包地址",
+          "0xdb52…68b5",
+          "保持不变"
+        ],
+        [
+          "签名机制",
+          "ECDSA",
+          "leanSPHINCS"
+        ],
+        [
+          "账户控制方式",
+          "原生密钥",
+          "委托钱包代码"
+        ],
+        [
+          "新密钥控制能力",
+          "未启用",
+          "✅ 验证通过"
+        ],
+        [
+          "原生 ECDSA 权限",
+          "启用",
+          "模拟禁用"
+        ]
+      ],
+      "notes": []
+    },
+    {
+      "title": "迁移验证结果",
+      "headers": [
+        "验证项目",
+        "结果"
+      ],
+      "rows": [
+        [
+          "账户状态复制与核验",
+          "✅ 通过"
+        ],
+        [
+          "抗量子密钥切换",
+          "✅ 通过"
+        ],
+        [
+          "新密钥签名验证",
+          "✅ 通过"
+        ],
+        [
+          "原地址保持不变",
+          "✅ 通过"
+        ],
+        [
+          "小额 ETH 转账",
+          "✅ 通过"
+        ],
+        [
+          "0.01 ETH 转账",
+          "⚠️ 余额不足"
+        ],
+        [
+          "补充测试资金后转账",
+          "✅ 通过"
+        ],
+        [
+          "迁移失败回滚",
+          "✅ 通过"
+        ]
+      ],
+      "notes": [
+        "0.01 ETH 试转未成功的原因是账户余额不足。新密钥签名验证正常，补充沙盒测试资金后转账成功。"
+      ]
+    },
+    {
+      "title": "迁移费用",
+      "headers": [
+        "操作",
+        "Gas 消耗",
+        "预估费用"
+      ],
+      "rows": [
+        [
+          "钱包部署（参考）",
+          "689,952",
+          "0.00017367 ETH"
+        ],
+        [
+          "初始委托（参考）",
+          "58,006",
+          "0.00001460 ETH"
+        ],
+        [
+          "密钥切换与自检",
+          "954,848",
+          "0.00024035 ETH"
+        ],
+        [
+          "迁移后小额转账",
+          "569,104",
+          "0.00014325 ETH"
+        ]
+      ],
+      "notes": [
+        "当前快照余额足以支付模拟密钥切换费用。",
+        "费用按照快照区块的基础 Gas 价格计算。实际主网迁移成本仍取决于最终协议和网络情况。"
+      ]
+    },
+    {
+      "title": "风险与建议",
+      "headers": [
+        "风险项目",
+        "评估结果"
+      ],
+      "rows": [
+        [
+          "地址变化",
+          "本次预演未发生"
+        ],
+        [
+          "新密钥无法使用",
+          "本次预演未发现"
+        ],
+        [
+          "迁移中断",
+          "已验证权限和存储回滚"
+        ],
+        [
+          "旧密钥真实失效",
+          "尚未验证"
+        ],
+        [
+          "DeFi 及其他应用兼容性",
+          "本次未检测"
+        ],
+        [
+          "主网实际迁移成功率",
+          "尚无充分数据"
+        ]
+      ],
+      "notes": [
+        "该账户在当前实验规则下具备条件迁移能力。正式迁移前，仍需确认真实授权、最终协议及应用兼容性。",
+        "请勿依据本次预演结果进行充值、转账或签名。"
+      ]
+    },
+    {
+      "title": "技术依据",
+      "headers": [
+        "协议",
+        "用途"
+      ],
+      "rows": [
+        [
+          "EIP-1186",
+          "账户与存储状态证明"
+        ],
+        [
+          "EIP-1898",
+          "固定区块状态"
+        ],
+        [
+          "EIP-7702",
+          "账户代码委托"
+        ],
+        [
+          "EIP-7851",
+          "账户控制权限切换"
+        ],
+        [
+          "EIP-8141",
+          "帧交易与原子迁移"
+        ]
+      ],
+      "notes": [
+        "执行环境为 EELS Bogota，沙盒链 ID 为 31337。",
+        "EIP-7851、EIP-8141 目前仍为草案。所有结论仅适用于本次快照及实验规则。",
+        "只核验输入地址自身。区块头与最终性依赖数据源，未独立验证主网共识。初始委托与旧密钥授权仅为假设。",
+        "两个试转从同一切换后状态独立执行。回滚只检查委托和存储，交易计数和已结算的费用仍然变化。"
+      ]
+    }
+  ]
+}</pre>
+</details></div>
+</details>
+</article>
+</main>
+</body>
+</html>

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN" data-type="software" data-radius="sharp" data-buttons="pill" data-ground="sage">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="page-type" content="software">
+  <meta name="site-kind" content="software">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <title>归墟 GUIXU · 以太坊钱包抗量子迁移预演</title>
+  <meta name="description" content="查看一次以太坊公开账户的沙盒预演，了解抗量子密钥切换、地址保留和两档 ETH 试转结果。无需连接钱包。">
+  <link rel="canonical" href="https://kaylia-builder.github.io/guixu/">
+  <meta property="og:title" content="归墟 GUIXU · 以太坊钱包抗量子迁移预演">
+  <meta property="og:description" content="在公开账户副本上切换密钥，比较原余额与补充测试资金后的 ETH 试转结果。">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:url" content="https://kaylia-builder.github.io/guixu/">
+  <meta property="og:image" content="https://kaylia-builder.github.io/guixu/share.jpg">
+  <meta property="og:image:alt" content="归墟公开样本的抗量子密钥切换和试转摘要">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="assets/guixu.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/system.css">
+  <link rel="stylesheet" href="assets/motion/motion.css">
+  <link rel="stylesheet" href="assets/layout/layout.css">
+  <link rel="stylesheet" href="assets/moments/letters-assemble/moment.css">
+  <link rel="stylesheet" href="assets/site.css">
+  <script src="assets/enter.js"></script>
+  <script src="assets/orbit.js" defer></script>
+  <script type="module" src="assets/motion/motion.js"></script>
+  <script type="module" src="assets/moments/moments.js"></script>
+  <link rel="modulepreload" href="assets/moments/lib.js">
+  <link rel="modulepreload" href="assets/moments/letters-assemble/moment.js">
+</head>
+<body>
+  <!-- GUIXU brand, centred, nav-centre, pill, space, sage, product orbit, letters-assemble. -->
+  <header class="nav nav--centre">
+    <div class="wrap nav__bar">
+      <a class="skip-link" href="#top">跳到正文</a>
+      <a class="nav__logo" href="#top" aria-label="归墟首页">
+        <img src="assets/guixu.svg" width="40" height="40" alt="">归墟 <span>GUIXU</span>
+      </a>
+      <a class="source" href="https://github.com/kaylia-builder/guixu">
+        GitHub <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 16 16 4H5M16 4v11"/></svg>
+      </a>
+    </div>
+  </header>
+  <main id="top">
+    <section class="hero hero--centred" data-enter aria-labelledby="title">
+      <div class="wrap">
+        <div class="hero-text">
+          <div class="hero__c">
+            <p class="sample">公开样本 <span aria-hidden="true">/</span> 以太坊区块 26,679,832</p>
+            <h1 id="title" data-enter-whole><span>以太坊钱包</span><wbr>抗量子迁移预演</h1>
+            <p class="hero__lead">归墟在账户副本上模拟更换密钥，检查原地址能否保留、新密钥能否转出 ETH。查看报告无需连接钱包。</p>
+            <div class="btn-row">
+              <a class="btn btn--primary" href="report.html">查看完整报告</a>
+              <a class="btn btn--secondary" href="#transfers">对比试转结果</a>
+            </div>
+          </div>
+          <article class="hero__window app-frame" aria-label="公开样本预演摘要">
+            <canvas id="orbit" aria-hidden="true"></canvas>
+            <div class="snapshot">
+              <p class="address">沙盒预演 <code>0xdb52…68b5</code></p>
+              <p class="result">密钥已切换，地址不变</p>
+              <p class="scheme">ECDSA <span aria-hidden="true">→</span> leanSPHINCS</p>
+              <p class="conditions">假设旧密钥已授权。用原余额试转 0.00001&nbsp;ETH 成功，0.01&nbsp;ETH 仅在补充测试资金后到账。</p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+    <section class="section" id="transfers" data-moment="letters-assemble" data-moment-opts='{"spread":0.4}' aria-labelledby="comparison">
+      <div class="wrap">
+        <h2 id="comparison" class="mo-la__type">两档 ETH 试转结果</h2>
+        <p class="context">两次试转分别从密钥切换后的同一状态开始，不能据此推断两笔可以连续支付。</p>
+        <table aria-label="原余额与补充测试资金后的独立试转结果">
+          <thead>
+            <tr><th scope="col">试转金额</th><th scope="col">原余额</th><th scope="col">补充测试资金后</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">0.00001&nbsp;ETH</th><td>到账</td><td>到账</td></tr>
+            <tr><th scope="row">0.01&nbsp;ETH</th><td class="short">余额不足</td><td>到账</td></tr>
+          </tbody>
+        </table>
+        <div class="scope">
+          <h3>预演范围</h3>
+          <p>实验钱包只在沙盒里执行交易，主网账户和资产没有变化。真实钱包的授权能力和应用兼容性仍未验证。请勿依据本报告充值、转账或签名。</p>
+        </div>
+        <div class="downloads">
+          <a class="btn btn--primary" href="report.html">查看完整报告</a>
+          <a class="link" href="report.json" download="guixu-26679832.json">下载报告 JSON</a>
+        </div>
+        <footer>
+          <span>归墟 GUIXU</span>
+          <a class="link" href="https://github.com/kaylia-builder/guixu/blob/main/README.md">本地运行指南</a>
+        </footer>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

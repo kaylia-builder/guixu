@@ -1,0 +1,552 @@
+{
+  "source": "PUBLIC_ARCHIVE",
+  "sourceChain": 1,
+  "provider": "dRPC",
+  "address": "0xdb52…68b5",
+  "time": "2026-12-29T10:26:10+00:00",
+  "block": 26679832,
+  "hash": "0x4a2dfcafc619572a4ed794a7ae21dc297200d44326efb931d40b09ee96adffb7",
+  "proof": {
+    "accounts": 1,
+    "slots": 0,
+    "mainnetRoot": "0x9af91523046927a54d8cc698e9a1ec9816e50130b11a3e207d5ce57804322fc9",
+    "storageRoot": "0x56e81f171bcc55a6ff8345e692c0f86e5b48e01b996cadc001622fb5e363b421",
+    "localRoot": "0xd468d16635ae282d399458ac2d1ad8c38ecc297b4a77ef9a1b15b5772630d2f7"
+  },
+  "kind": "普通账户（EOA 候选）",
+  "eligible": true,
+  "base_fee_wei": "251712295",
+  "executionChain": 31337,
+  "schema": "guixu.migration.v1",
+  "status": "SUCCESS",
+  "title": "🟢 条件迁移成功",
+  "conclusion": "在假设旧密钥已授权的情况下，该账户成功完成抗量子密钥切换，保留原有地址，新密钥可以正常发起 ETH 转账。",
+  "notice": "本次预演未改变真实账户状态，未消耗真实资产。",
+  "assumedAuthorization": true,
+  "engine": "EELS Bogota",
+  "revision": "58942c65b3f1e13b4fc513d5a0b0ab22455ae252",
+  "original": {
+    "migration": {
+      "status": "SUCCESS",
+      "funding": "SUFFICIENT",
+      "gasUsed": 954848,
+      "fee_wei": "240346981456160",
+      "gas_budget_wei": "392421481603360",
+      "amount_wei": "0",
+      "received_wei": null,
+      "stateRoot": "0x5ae0d63d892ee22be9b89984ef7c7056fa1e2b5fc43709c5975a854e361e31b6",
+      "transactionHash": "0x0b84690decdf2ec8a51dfd5746a457c97428eea487b4b6dd2609bb35ac6451dc",
+      "frames": [
+        {
+          "status": "0x1",
+          "gasUsed": 21300,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 21300,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 3197,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 21700,
+          "stateGasUsed": 97920
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 15672,
+          "stateGasUsed": 97920
+        }
+      ],
+      "nonceBefore": "85",
+      "nonceAfter": "86",
+      "codeBefore": "0xef0100",
+      "codeAfter": "0xef0101"
+    },
+    "rollback": {
+      "status": "FRAME_GAS_LIMIT_REACHED",
+      "funding": "SUFFICIENT",
+      "gasUsed": 758816,
+      "fee_wei": "191003316842720",
+      "gas_budget_wei": "392373152842720",
+      "amount_wei": "0",
+      "received_wei": null,
+      "stateRoot": "0x50fbfe47930c8dc73945c761d925b321c108da5bef588254528dbfa39ee1f0c0",
+      "transactionHash": "0x1aadf1712e3b3a737e3079457b6f6687435b2dd29d91e628bc73b3c0ee779e30",
+      "frames": [
+        {
+          "status": "0x1",
+          "gasUsed": 21300,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 21300,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 3197,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 21700,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x0",
+          "gasUsed": 1,
+          "stateGasUsed": 0
+        }
+      ],
+      "nonceBefore": "85",
+      "nonceAfter": "86",
+      "codeBefore": "0xef0100",
+      "codeAfter": "0xef0100",
+      "restored": true
+    },
+    "small_probe": {
+      "status": "SUCCESS",
+      "funding": "SUFFICIENT",
+      "gasUsed": 569104,
+      "fee_wei": "143250473933680",
+      "gas_budget_wei": "249768320945715",
+      "amount_wei": "10000000000000",
+      "received_wei": "10000000000000",
+      "stateRoot": "0x46f659ba81af61d4d1ed41c49e05470243d673453bdbe879b35576343efe8cd3",
+      "transactionHash": "0x536fe417a2cdb77f1cdaca9a409b0de10b8f400f65af60ef966fb658071858ad",
+      "frames": [
+        {
+          "status": "0x1",
+          "gasUsed": 21300,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 5409,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 3000,
+          "stateGasUsed": 183600
+        }
+      ],
+      "nonceBefore": "86",
+      "nonceAfter": "87",
+      "codeBefore": "0xef0101",
+      "codeAfter": "0xef0101"
+    },
+    "native_probe": {
+      "status": "INSUFFICIENT_TRANSFER_BALANCE",
+      "funding": "INSUFFICIENT_TRANSFER_BALANCE",
+      "gasUsed": 385568,
+      "fee_wei": "97052206158560",
+      "gas_budget_wei": "249768320945715",
+      "amount_wei": "10000000000000000",
+      "received_wei": "0",
+      "stateRoot": "0xe8d5e69e1431e9f2aa305cb327c69328d133fb281af525aabe03d08926d2f8ae",
+      "transactionHash": "0xdf4128404d7229bf634280a2f7f7a0529afe5154d92483cc99e0bd1d45c76be9",
+      "frames": [
+        {
+          "status": "0x1",
+          "gasUsed": 21300,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 5409,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x0",
+          "gasUsed": 3000,
+          "stateGasUsed": 0
+        }
+      ],
+      "nonceBefore": "86",
+      "nonceAfter": "87",
+      "codeBefore": "0xef0101",
+      "codeAfter": "0xef0101"
+    }
+  },
+  "funded": {
+    "migration": {
+      "status": "SUCCESS",
+      "funding": "SUFFICIENT",
+      "gasUsed": 954848,
+      "fee_wei": "240346981456160",
+      "gas_budget_wei": "392421481603360",
+      "amount_wei": "0",
+      "received_wei": null,
+      "stateRoot": "0x1ef89a4b6c8d89bb5001b96e24a9770c5a0fb61c2272a1b90b2e4115088c3c3a",
+      "transactionHash": "0x0b84690decdf2ec8a51dfd5746a457c97428eea487b4b6dd2609bb35ac6451dc",
+      "frames": [
+        {
+          "status": "0x1",
+          "gasUsed": 21300,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 21300,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 3197,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 21700,
+          "stateGasUsed": 97920
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 15672,
+          "stateGasUsed": 97920
+        }
+      ],
+      "nonceBefore": "85",
+      "nonceAfter": "86",
+      "codeBefore": "0xef0100",
+      "codeAfter": "0xef0101"
+    },
+    "rollback": {
+      "status": "FRAME_GAS_LIMIT_REACHED",
+      "funding": "SUFFICIENT",
+      "gasUsed": 758816,
+      "fee_wei": "191003316842720",
+      "gas_budget_wei": "392373152842720",
+      "amount_wei": "0",
+      "received_wei": null,
+      "stateRoot": "0x4fbba105c5bc7f38baace7443a08f9c39eadec8eac3d258343c89a712567135c",
+      "transactionHash": "0x1aadf1712e3b3a737e3079457b6f6687435b2dd29d91e628bc73b3c0ee779e30",
+      "frames": [
+        {
+          "status": "0x1",
+          "gasUsed": 21300,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 21300,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 3197,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 21700,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x0",
+          "gasUsed": 1,
+          "stateGasUsed": 0
+        }
+      ],
+      "nonceBefore": "85",
+      "nonceAfter": "86",
+      "codeBefore": "0xef0100",
+      "codeAfter": "0xef0100",
+      "restored": true
+    },
+    "small_probe": {
+      "status": "SUCCESS",
+      "funding": "SUFFICIENT",
+      "gasUsed": 569104,
+      "fee_wei": "143250473933680",
+      "gas_budget_wei": "249768320945715",
+      "amount_wei": "10000000000000",
+      "received_wei": "10000000000000",
+      "stateRoot": "0xc4eaf51b8b113ad8112dd4e290641f5b9a235dd6d2f82bc9401cde582702bf73",
+      "transactionHash": "0x536fe417a2cdb77f1cdaca9a409b0de10b8f400f65af60ef966fb658071858ad",
+      "frames": [
+        {
+          "status": "0x1",
+          "gasUsed": 21300,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 5409,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 3000,
+          "stateGasUsed": 183600
+        }
+      ],
+      "nonceBefore": "86",
+      "nonceAfter": "87",
+      "codeBefore": "0xef0101",
+      "codeAfter": "0xef0101"
+    },
+    "native_probe": {
+      "status": "SUCCESS",
+      "funding": "SUFFICIENT",
+      "gasUsed": 569168,
+      "fee_wei": "143266583520560",
+      "gas_budget_wei": "249768320945715",
+      "amount_wei": "10000000000000000",
+      "received_wei": "10000000000000000",
+      "stateRoot": "0x3368e361940063242c8082485a09e4695029079ce7581234796e3cf0f31ac3fd",
+      "transactionHash": "0xdf4128404d7229bf634280a2f7f7a0529afe5154d92483cc99e0bd1d45c76be9",
+      "frames": [
+        {
+          "status": "0x1",
+          "gasUsed": 21300,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 5409,
+          "stateGasUsed": 0
+        },
+        {
+          "status": "0x1",
+          "gasUsed": 3000,
+          "stateGasUsed": 183600
+        }
+      ],
+      "nonceBefore": "86",
+      "nonceAfter": "87",
+      "codeBefore": "0xef0101",
+      "codeAfter": "0xef0101"
+    }
+  },
+  "sections": [
+    {
+      "title": "账户信息",
+      "headers": [
+        "项目",
+        "内容"
+      ],
+      "rows": [
+        [
+          "账户地址",
+          "0xdb52…68b5"
+        ],
+        [
+          "所属网络",
+          "Ethereum Mainnet"
+        ],
+        [
+          "账户类型",
+          "普通账户（EOA 候选）"
+        ],
+        [
+          "快照区块",
+          "26,679,832"
+        ],
+        [
+          "预演时间",
+          "2026-12-29"
+        ],
+        [
+          "迁移方案",
+          "ECDSA → leanSPHINCS"
+        ]
+      ],
+      "notes": []
+    },
+    {
+      "title": "迁移前后对比",
+      "headers": [
+        "检查项",
+        "迁移前",
+        "模拟迁移后"
+      ],
+      "rows": [
+        [
+          "钱包地址",
+          "0xdb52…68b5",
+          "保持不变"
+        ],
+        [
+          "签名机制",
+          "ECDSA",
+          "leanSPHINCS"
+        ],
+        [
+          "账户控制方式",
+          "原生密钥",
+          "委托钱包代码"
+        ],
+        [
+          "新密钥控制能力",
+          "未启用",
+          "✅ 验证通过"
+        ],
+        [
+          "原生 ECDSA 权限",
+          "启用",
+          "模拟禁用"
+        ]
+      ],
+      "notes": []
+    },
+    {
+      "title": "迁移验证结果",
+      "headers": [
+        "验证项目",
+        "结果"
+      ],
+      "rows": [
+        [
+          "账户状态复制与核验",
+          "✅ 通过"
+        ],
+        [
+          "抗量子密钥切换",
+          "✅ 通过"
+        ],
+        [
+          "新密钥签名验证",
+          "✅ 通过"
+        ],
+        [
+          "原地址保持不变",
+          "✅ 通过"
+        ],
+        [
+          "小额 ETH 转账",
+          "✅ 通过"
+        ],
+        [
+          "0.01 ETH 转账",
+          "⚠️ 余额不足"
+        ],
+        [
+          "补充测试资金后转账",
+          "✅ 通过"
+        ],
+        [
+          "迁移失败回滚",
+          "✅ 通过"
+        ]
+      ],
+      "notes": [
+        "0.01 ETH 试转未成功的原因是账户余额不足。新密钥签名验证正常，补充沙盒测试资金后转账成功。"
+      ]
+    },
+    {
+      "title": "迁移费用",
+      "headers": [
+        "操作",
+        "Gas 消耗",
+        "预估费用"
+      ],
+      "rows": [
+        [
+          "钱包部署（参考）",
+          "689,952",
+          "0.00017367 ETH"
+        ],
+        [
+          "初始委托（参考）",
+          "58,006",
+          "0.00001460 ETH"
+        ],
+        [
+          "密钥切换与自检",
+          "954,848",
+          "0.00024035 ETH"
+        ],
+        [
+          "迁移后小额转账",
+          "569,104",
+          "0.00014325 ETH"
+        ]
+      ],
+      "notes": [
+        "当前快照余额足以支付模拟密钥切换费用。",
+        "费用按照快照区块的基础 Gas 价格计算。实际主网迁移成本仍取决于最终协议和网络情况。"
+      ]
+    },
+    {
+      "title": "风险与建议",
+      "headers": [
+        "风险项目",
+        "评估结果"
+      ],
+      "rows": [
+        [
+          "地址变化",
+          "本次预演未发生"
+        ],
+        [
+          "新密钥无法使用",
+          "本次预演未发现"
+        ],
+        [
+          "迁移中断",
+          "已验证权限和存储回滚"
+        ],
+        [
+          "旧密钥真实失效",
+          "尚未验证"
+        ],
+        [
+          "DeFi 及其他应用兼容性",
+          "本次未检测"
+        ],
+        [
+          "主网实际迁移成功率",
+          "尚无充分数据"
+        ]
+      ],
+      "notes": [
+        "该账户在当前实验规则下具备条件迁移能力。正式迁移前，仍需确认真实授权、最终协议及应用兼容性。",
+        "请勿依据本次预演结果进行充值、转账或签名。"
+      ]
+    },
+    {
+      "title": "技术依据",
+      "headers": [
+        "协议",
+        "用途"
+      ],
+      "rows": [
+        [
+          "EIP-1186",
+          "账户与存储状态证明"
+        ],
+        [
+          "EIP-1898",
+          "固定区块状态"
+        ],
+        [
+          "EIP-7702",
+          "账户代码委托"
+        ],
+        [
+          "EIP-7851",
+          "账户控制权限切换"
+        ],
+        [
+          "EIP-8141",
+          "帧交易与原子迁移"
+        ]
+      ],
+      "notes": [
+        "执行环境为 EELS Bogota，沙盒链 ID 为 31337。",
+        "EIP-7851、EIP-8141 目前仍为草案。所有结论仅适用于本次快照及实验规则。",
+        "只核验输入地址自身。区块头与最终性依赖数据源，未独立验证主网共识。初始委托与旧密钥授权仅为假设。",
+        "两个试转从同一切换后状态独立执行。回滚只检查委托和存储，交易计数和已结算的费用仍然变化。"
+      ]
+    }
+  ]
+}
