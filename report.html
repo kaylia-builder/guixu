@@ -155,6 +155,7 @@ a:focus-visible, pre:focus-visible { outline: 3px solid #08775b; outline-offset:
   .gx-report .gx-meta { gap: 3px 12px; }
   .gx-report .gx-meta span:not(:last-child)::after { content: none; }
   .gx-report .gx-lead h1 { font-size: 20px; }
+  .gx-report .gx-lead h1 span { display: block; }
   .gx-report .gx-verdict { gap: 4px 10px; }
   .gx-report .gx-trace { padding: 12px; }
   .gx-report .gx-pro pre { padding: 10px; }
@@ -169,17 +170,17 @@ a:focus-visible, pre:focus-visible { outline: 3px solid #08775b; outline-offset:
 <header>
   <nav aria-label="报告导航">
     <a href="./"><span aria-hidden="true">←</span>归墟首页</a>
-    <a href="report.json" download>下载报告 JSON<span aria-hidden="true">↓</span></a>
+    <a href="report.json" download="guixu-26679832.json">下载报告 JSON<span aria-hidden="true">↓</span></a>
   </nav>
 </header>
 <main>
 <article id="statementBody" class="gx-report gx-migration">
   <div class="gx-lead" data-result="SUCCESS">
     <small class="gx-meta"><span>归墟 GUIXU</span><span>公开样本</span><span>0xdb52…68b5</span><span>普通账户候选</span><span>预演于 2026-12-29</span></small>
-    <h1>Ethereum 抗量子迁移预演报告</h1>
+    <h1>Ethereum <span>抗量子迁移预演报告</span></h1>
     <div class="gx-verdict"><span>沙盒实验结果</span><strong>🟢 条件迁移成功</strong></div>
     <p>假设旧密钥已授权，实验钱包在账户副本上完成了密钥切换，地址保持不变。</p>
-    <p>两档试转从切换后的同一状态独立执行。按原余额，<strong>0.00001 ETH 试转到账，0.01 ETH 余额不足</strong>。只有在另一份副本中补充测试资金后，0.01 ETH 才转账成功。</p>
+    <p>两档试转从切换后的同一状态独立执行。按原余额，<strong>0.00001&nbsp;ETH 试转到账，0.01&nbsp;ETH 余额不足</strong>。只有在另一份副本中补充测试资金后，0.01&nbsp;ETH 才转账成功。</p>
     <p class="gx-notice">本次预演未改变真实账户状态，未消耗真实资产。真实授权和应用兼容性尚未验证。<strong>请勿据此充值、转账或签名。</strong></p>
   </div>
 <div class="gx-sections">
