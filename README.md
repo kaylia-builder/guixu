@@ -4,6 +4,10 @@
 
 **[中文上手与验收指南](P1.zh.md)** · [Open the local app](http://127.0.0.1:8765/) · [P1.7 邀请版预览与自检](P1.7.zh.md)
 
+To skip native setup for the local web app, run `docker compose up --build`
+from the repository root. [Docker Compose](P1.zh.md#docker) bundles Python, uv and
+the pinned EELS checkout. Open [http://127.0.0.1:8765/](http://127.0.0.1:8765/).
+
 After [setup](RESTORE.zh.md#新环境安装), run `.venv/bin/python -m guixu.web --open`
 from the repository root. On a configured Mac you can also use the
 [Finder launcher](MIGRATION.zh.md#网页版测试账户预演). The service only listens on loopback.

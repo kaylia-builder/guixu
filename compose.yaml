@@ -1,0 +1,25 @@
+name: guixu
+services:
+  web:
+    build: .
+    init: true
+    ports:
+      - "127.0.0.1:8765:8080"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import http.client, json
+          conn = http.client.HTTPConnection("127.0.0.1", 8080, timeout=3)
+          conn.request("GET", "/api/health", headers={"Host": "127.0.0.1:8765"})
+          raise SystemExit(not json.load(conn.getresponse())["engineReady"])
+      timeout: 5s
+      start_period: 10s
