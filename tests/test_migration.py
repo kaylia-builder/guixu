@@ -1,8 +1,10 @@
 """Check the local lifecycle and ensure failures cannot be reported as successes."""
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from pathlib import Path
+from threading import Barrier
 
 import pytest
 
@@ -65,6 +67,28 @@ def test_preserve_existing_output(tmp_path):
         run(tmp_path)
 
 
+def test_cancelling_one_rehearsal_leaves_the_other_running(pinned_eels, tmp_path):
+    ready = Barrier(2, timeout=30)
+    out = tmp_path / "cancelled"
+
+    def rehearse(cancel):
+        def progress(step, address):
+            if step == "delegate":
+                ready.wait()
+                if cancel:
+                    raise InterruptedError
+
+        return run(out if cancel else None, progress=progress)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        cancelled = pool.submit(rehearse, True)
+        other = pool.submit(rehearse, False)
+        with pytest.raises(InterruptedError):
+            cancelled.result()
+        assert other.result()["status"] == "PASS"
+    assert not out.exists()
+
+
 def test_cli_can_run_without_a_directory_and_print_the_report(tmp_path, monkeypatch, capsys):
     from guixu import cli
 
@@ -73,7 +97,10 @@ def test_cli_can_run_without_a_directory_and_print_the_report(tmp_path, monkeypa
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".guixu").mkdir()
     (tmp_path / ".guixu/eels").symlink_to(ROOT / ".guixu/eels")
+    trace = tmp_path / "trace-existing.jsonl"
+    trace.write_text("keep")
     assert cli.migration_command([]) == 0
+    assert trace.read_text() == "keep"
     output = capsys.readouterr().out
     [page] = (tmp_path / ".guixu/reports").glob("*/report.html")
     assert str(page.relative_to(tmp_path)) in output
