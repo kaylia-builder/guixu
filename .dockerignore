@@ -1,0 +1,21 @@
+# Only ship the local web application, installer and public examples.
+**
+!LICENSE
+!README.md
+!.python-version
+!pyproject.toml
+!uv.lock
+!scripts/setup_eels.sh
+!src/guixu/*.py
+!src/guixu/report.css
+!src/guixu/static/*.css
+!src/guixu/static/*.html
+!src/guixu/static/*.js
+# Only the seven public archives in guixu.samples.SAMPLES.
+!fixtures/mainnet/26678905/bayc.json
+!fixtures/mainnet/26678937/allowance.json
+!fixtures/mainnet/26679768/core.json
+!fixtures/mainnet/26679832/erc1155.json
+!fixtures/mainnet/26679832/erc721.json
+!fixtures/mainnet/26679832/usdc.json
+!fixtures/mainnet/26679832/weth-limited.json
