@@ -2,8 +2,9 @@
 
 import json
 import secrets
-import subprocess
+import signal
 import sys
+from io import StringIO
 from pathlib import Path
 
 from execution_testing import (
@@ -19,6 +20,7 @@ from execution_testing import (
     Transaction,
     compute_create_address,
 )
+from execution_testing.evm_tools import main as evm
 from execution_testing.forks import Bogota
 
 # Only the contract bytecode comes from the upstream migration fixture.
@@ -30,7 +32,6 @@ from tests.bogota.eip7851_code_controlled_delegation.test_migration import WALLE
 CHAIN = 31337
 AMOUNT = 10**16
 RECIPIENT = Address(0xBEEFCAFE)
-ENGINE = Path(sys.prefix) / "bin/ethereum-spec-evm"
 
 
 def check(ok, message):
@@ -112,7 +113,6 @@ def transition(alloc, tx, height):
         "slotNumber": hex(height),
     }
     args = [
-        ENGINE,
         "t8n",
         "--state.fork",
         "Bogota",
@@ -130,16 +130,15 @@ def transition(alloc, tx, height):
         "--output.result",
         "stdout",
     ]
-    proc = subprocess.run(
-        args,
-        input=json.dumps({"alloc": alloc, "env": env, "txs": [wire]}),
-        capture_output=True,
-        text=True,
-        timeout=90,
-    )
-    if proc.returncode:
-        raise ValueError("t8n failed: " + proc.stderr[-350:])
-    result = json.loads(proc.stdout)
+    # Reuse the worker, but let t8n load a fresh state for each branch.
+    source = StringIO(json.dumps({"alloc": alloc, "env": env, "txs": [wire]}))
+    output = StringIO()
+    signal.alarm(90)
+    try:
+        check(evm(args, in_file=source, out_file=output) == 0, "t8n failed")
+    finally:
+        signal.alarm(0)
+    result = json.loads(output.getvalue())
     return result["alloc"], result["result"]
 
 

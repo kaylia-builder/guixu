@@ -6,6 +6,7 @@ import signal
 import subprocess
 import threading
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from .protocol import raw
 from .reports import write_local
@@ -129,12 +130,12 @@ def validate(report):
     )
 
 
-def _execute(python, progress, timeout):
+def _execute(python, progress, timeout, cwd):
     """Stream only public step names and addresses until the final EELS result."""
     command = [python, "-I", Path(__file__).with_name("_bogota_migration.py"), "--events"]
-    # Kill the entire process group on timeout, including a running t8n child.
     with subprocess.Popen(
         command,
+        cwd=cwd,
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
         start_new_session=True,
@@ -166,6 +167,8 @@ def _execute(python, progress, timeout):
             raise
         finally:
             deadline.cancel()
+        if code == -signal.SIGALRM:
+            raise subprocess.TimeoutExpired(command, 90)
         if code == -signal.SIGKILL:
             raise subprocess.TimeoutExpired(command, timeout)
         require(code == 0 and result is not None, "local migration worker failed")
@@ -193,7 +196,9 @@ def run(out, *, progress=None, timeout=240):
         timeout=10,
         stderr=subprocess.DEVNULL,
     )
-    report = _execute(python, progress, timeout)
+    # t8n cleans its output directory even when writing to a stream.
+    with TemporaryDirectory() as work:
+        report = _execute(python.absolute(), progress, timeout, work)
     report.update(
         engine="EELS Bogota",
         revision=revision,
