@@ -68,6 +68,7 @@ const { pathToFileURL } = require("node:url");
   }
   try {
     await page.goto(origin);
+    await page.click("#assetMode");
     for (const width of [320, 390, 768, 1280]) {
       await page.setViewportSize({ width, height: width === 320 ? 720 : width === 390 ? 844 : 900 });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);

@@ -39,7 +39,7 @@ function renderStatement(article, record, json) {
     add(metric, "dt", label);
     add(metric, "dd", value);
   }
-  metric("初始余额", overview.balanceEth + " ETH");
+  metric("快照余额", overview.balanceEth + " ETH");
   if (accountOnly) {
     metric("Nonce", record.nonce);
     metric("账户代码", record.bytes + " 字节");
@@ -49,7 +49,9 @@ function renderStatement(article, record, json) {
       overview.activeGrants ? "已核验 " + overview.activeGrants + " 组" : "已查范围内未确认",
     );
     const fee = fees.migration;
-    if (fee?.chargedWei != null) metric("切换扣费", fee.chargedWei + " wei");
+    if (conditional && overview.injectedEth && overview.injectedEth !== "0")
+      metric("沙盒注入", "+" + overview.injectedEth + " ETH");
+    else if (fee?.chargedWei != null) metric("模拟切换费", fee.chargedWei + " wei");
     else metric("切换费用", conditional ? "未结算" : "未预演");
   }
   add(
@@ -72,10 +74,11 @@ function renderStatement(article, record, json) {
       const incomplete = Object.values(position.actions).find((x) =>
         ["失败", "仍有授权", "未知"].includes(x),
       );
+      const settled = record.sandboxFunding?.tokens?.[position.contract] ? "沙盒到账" : "试转到账";
       const status =
         incomplete ||
         (position.transfer === "条件模拟"
-          ? "试转到账"
+          ? settled
           : position.actions.revoke === "条件模拟"
             ? "仅撤销"
             : conditional
@@ -88,9 +91,11 @@ function renderStatement(article, record, json) {
     }
     rows(details, groups[name]);
   }
-  const risks = add(article, "section", undefined, "gx-attention");
-  add(risks, "h3", "风险与建议");
-  rows(risks, groups["风险与建议"]);
+  if (groups["风险与建议"]?.length) {
+    const risks = add(article, "section", undefined, "gx-attention");
+    add(risks, "h3", "风险与建议");
+    rows(risks, groups["风险与建议"]);
+  }
 
   if (conditional) {
     add(article, "h3", "迁移与 ETH");

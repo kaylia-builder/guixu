@@ -56,7 +56,7 @@ def cost(op):
 
 
 def reference(price, balance):
-    """Estimate setup in sequence. A subsequent conditional run still uses the original ETH."""
+    """Estimate setup in sequence against the original snapshot balance."""
     costs = {}
     preceding = 0
     for key, gas in REFERENCE_GAS.items():

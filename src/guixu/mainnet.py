@@ -3,7 +3,7 @@
 import json
 import ssl
 import time
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from http.client import IncompleteRead
 from threading import Lock
 from urllib.error import HTTPError, URLError
@@ -14,7 +14,7 @@ import rlp
 from trie import HexaryTrie
 
 from .protocol import digest, qty, raw
-from .runtime import CURRENT
+from .runtime import CURRENT, PROOF_RETRY, READ_STAGE
 
 
 class CallReverted(ValueError):
@@ -46,6 +46,28 @@ class RPCFailure(ValueError):
     """Only locally generated diagnostics may reach the page."""
 
 
+@contextmanager
+def _attempt(retry):
+    stage = READ_STAGE.get()
+    if stage is None:
+        yield
+        return
+    lock, counts = stage
+    with lock:
+        counts["rpcCalls"] += 1
+        counts["rpcRetries"] += int(retry or PROOF_RETRY.get())
+    try:
+        yield
+    except CallReverted:
+        with lock:
+            counts["rpcReverts"] += 1
+        raise
+    except Exception:
+        with lock:
+            counts["rpcFailures"] += 1
+        raise
+
+
 def rpc(url, method, *params):
     """Do not persist the endpoint or print provider keys on transport errors."""
     if urlsplit(url).scheme not in ("http", "https"):
@@ -61,14 +83,18 @@ def rpc(url, method, *params):
             with _PROOF_LOCK if method == "eth_getProof" else nullcontext():
                 cap = meter.begin_call() if meter else None
                 timeout = min(45, meter.remaining()) if meter else 45
-                with urlopen(request, timeout=timeout) as response:
-                    if meter:
-                        body = response.read(cap + 1)
-                        meter.add_bytes(len(body))
-                        data = json.loads(body)
-                    else:
-                        data = json.load(response)
-            break
+                with _attempt(attempt > 0):
+                    try:
+                        with urlopen(request, timeout=timeout) as response:
+                            if meter:
+                                body = response.read(cap + 1)
+                                meter.add_bytes(len(body))
+                                data = json.loads(body)
+                            else:
+                                data = json.load(response)
+                    except ValueError as exc:
+                        raise RPCFailure(f"{method} 响应无法解析") from exc
+                    return _result(method, data)
         except HTTPError as exc:
             raise RPCFailure(f"{method}: HTTP {exc.code}") from exc
         except (OSError, IncompleteRead) as exc:
@@ -83,8 +109,9 @@ def rpc(url, method, *params):
             if meter is None or method not in _WEB_READS or not transient or attempt == 2:
                 raise RPCFailure(f"{method} 网络连接失败或超时") from exc
             time.sleep(min(0.35 * (2**attempt), meter.remaining()))
-        except ValueError as exc:
-            raise RPCFailure(f"{method} 响应无法解析") from exc
+
+
+def _result(method, data):
     if not isinstance(data, dict) or data.get("id") != 1 or data.get("jsonrpc") != "2.0":
         raise RPCFailure(f"{method} JSON-RPC 响应格式错误")
     error = data.get("error")
@@ -118,6 +145,10 @@ def rpc(url, method, *params):
     if data.get("result") is None:
         raise RPCFailure(f"{method} 节点返回空结果")
     return data["result"]
+
+
+def is_delegation(code):
+    return len(code) == 48 and code.startswith(("0xef0100", "0xef0101"))
 
 
 def word(value):

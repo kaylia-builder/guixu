@@ -1,0 +1,225 @@
+{
+  "networkAccess": false,
+  "provider": "dRPC",
+  "counts": "per-run",
+  "cases": {
+    "core": {
+      "source": "offline-public-core",
+      "block": 26679768,
+      "scope": "core",
+      "accounts": 7,
+      "slots": 12,
+      "checks": 8,
+      "evidenceSHA256": "f8174ff9070ab293e85bad2dc0d317b8af0040eb972462a97f4c4f0dfb224297",
+      "baseline": {
+        "elapsedMs": [
+          2193,
+          2184,
+          2175
+        ],
+        "medianMs": 2184,
+        "rpcCalls": 50
+      },
+      "profile-before": {
+        "elapsedMs": [
+          2169,
+          2189,
+          2190
+        ],
+        "medianMs": 2189,
+        "rpcCalls": 50,
+        "rpcFailures": 0,
+        "rpcRetries": 0,
+        "rpcReverts": 0,
+        "slowestStage": "hydrate",
+        "stages": {
+          "account": {
+            "medianMs": 0,
+            "rpcCalls": 6
+          },
+          "hydrate": {
+            "medianMs": 1409,
+            "rpcCalls": 30
+          },
+          "proofs": {
+            "medianMs": 6,
+            "rpcCalls": 6
+          },
+          "replay": {
+            "medianMs": 761,
+            "rpcCalls": 8
+          }
+        }
+      },
+      "profile-after": {
+        "elapsedMs": [
+          1125,
+          1125,
+          1127
+        ],
+        "medianMs": 1125,
+        "rpcCalls": 50,
+        "rpcFailures": 0,
+        "rpcRetries": 0,
+        "rpcReverts": 0,
+        "reusedCalls": 0,
+        "slowestStage": "replay",
+        "stages": {
+          "account": {
+            "medianMs": 0,
+            "rpcCalls": 6
+          },
+          "hydrate": {
+            "medianMs": 360,
+            "rpcCalls": 30
+          },
+          "proofs": {
+            "medianMs": 5,
+            "rpcCalls": 6
+          },
+          "replay": {
+            "medianMs": 759,
+            "rpcCalls": 8
+          }
+        }
+      }
+    },
+    "p13": {
+      "source": "offline-dRPC-recording",
+      "block": 26679768,
+      "scope": "core",
+      "accounts": 7,
+      "slots": 12,
+      "checks": 8,
+      "evidenceSHA256": "f8174ff9070ab293e85bad2dc0d317b8af0040eb972462a97f4c4f0dfb224297",
+      "baseline": {
+        "elapsedMs": [
+          2218,
+          2258
+        ],
+        "medianMs": 2238.0,
+        "rpcCalls": 50
+      },
+      "profile-after": {
+        "elapsedMs": [
+          1133,
+          1138
+        ],
+        "medianMs": 1135.5,
+        "rpcCalls": 50,
+        "rpcFailures": 0,
+        "rpcRetries": 0,
+        "rpcReverts": 0,
+        "reusedCalls": 0,
+        "slowestStage": "replay",
+        "stages": {
+          "account": {
+            "medianMs": 1.0,
+            "rpcCalls": 6
+          },
+          "hydrate": {
+            "medianMs": 365.0,
+            "rpcCalls": 30
+          },
+          "proofs": {
+            "medianMs": 6.0,
+            "rpcCalls": 6
+          },
+          "replay": {
+            "medianMs": 763.5,
+            "rpcCalls": 8
+          }
+        }
+      }
+    },
+    "p14": {
+      "source": "offline-dRPC-recording",
+      "block": 26679896,
+      "scope": "archived-extended-without-trials",
+      "accounts": 12,
+      "slots": 23,
+      "checks": 8,
+      "evidenceSHA256": "5ab0c81c67d68ff7e5110961d0d4f4b0d589e18db5ae3ed0975c28cc26a36802",
+      "baseline": {
+        "elapsedMs": [
+          9175,
+          9112,
+          9155
+        ],
+        "medianMs": 9155,
+        "rpcCalls": 133
+      },
+      "profile-before": {
+        "elapsedMs": [
+          9234,
+          9211,
+          9160
+        ],
+        "medianMs": 9211,
+        "rpcCalls": 133,
+        "rpcFailures": 0,
+        "rpcRetries": 0,
+        "rpcReverts": 0,
+        "slowestStage": "discover",
+        "stages": {
+          "account": {
+            "medianMs": 1,
+            "rpcCalls": 6
+          },
+          "hydrate": {
+            "medianMs": 1419,
+            "rpcCalls": 30
+          },
+          "discover": {
+            "medianMs": 6072,
+            "rpcCalls": 78
+          },
+          "proofs": {
+            "medianMs": 10,
+            "rpcCalls": 11
+          },
+          "replay": {
+            "medianMs": 1686,
+            "rpcCalls": 8
+          }
+        }
+      },
+      "profile-after": {
+        "elapsedMs": [
+          2609,
+          2610,
+          2616
+        ],
+        "medianMs": 2610,
+        "rpcCalls": 130,
+        "rpcFailures": 0,
+        "rpcRetries": 0,
+        "rpcReverts": 0,
+        "reusedCalls": 3,
+        "slowestStage": "discover",
+        "stages": {
+          "account": {
+            "medianMs": 1,
+            "rpcCalls": 6
+          },
+          "hydrate": {
+            "medianMs": 363,
+            "rpcCalls": 30
+          },
+          "discover": {
+            "medianMs": 1205,
+            "rpcCalls": 78
+          },
+          "proofs": {
+            "medianMs": 10,
+            "rpcCalls": 11
+          },
+          "replay": {
+            "medianMs": 1033,
+            "rpcCalls": 5
+          }
+        }
+      }
+    }
+  }
+}

@@ -8,19 +8,36 @@ After [setup](RESTORE.zh.md#新环境安装), run `.venv/bin/python -m guixu.web
 from the repository root. On a configured Mac you can also use the
 [Finder launcher](MIGRATION.zh.md#网页版测试账户预演). The service only listens on loopback.
 
-* Enter a **public Ethereum mainnet address** in **钱包检测** and click **开始检测**.
-  The selected RPC provider sees the address and network origin. Check the
-  verified block, account type, balance, assets and approvals. Discovery can
-  verify up to six extra groups. Unlisted balances and approvals remain unknown.
-* For an eligible account, explicitly assume old-key authorization to simulate
-  a switch, transfers, revocation and rollback on isolated chain 31337.
-  Contract and delegated accounts receive read-only results.
-* **离线演示** in the footer opens a separate historical example. The live
-  workflow never substitutes an archived account when a mainnet request fails.
-* **测试账户** runs a separate experiment with a new test wallet. Public snapshots
-  expire after 10 minutes. Finished test jobs expire after 30 minutes. Save HTML
-  and JSON locally to keep the evidence. **清除本页数据** removes this tab's
-  completed jobs, snapshots and temporary results. Downloads stay on your device.
+* Enter a **public Ethereum mainnet address** in **迁移预演**, confirm the
+  read-only request and the old-key authorization assumption, then click
+  **开始预演**. The selected RPC provider sees the address and network origin.
+  The default path verifies one account at a finalized block. It skips asset
+  discovery, token approvals, NFTs and DeFi positions.
+* For a plain account with no code and empty storage, GUIXU imports the
+  original balance and nonce into EELS Bogota on isolated chain 31337.
+  It tests the switch, rollback and two independent ETH transfers. A funding
+  shortfall can trigger a separate control with test ETH. The report retains
+  both results. Contract, delegated and unsupported accounts get an explanation.
+  A green result requires a successful switch, rollback check and 0.00001 ETH
+  transfer with the original balance. The 0.01 ETH transfer may settle on a
+  separate funded copy only if the original fell short of the principal or
+  had too little left after reserving gas. Check the summary for which
+  transfers settled with the original balance.
+* **用公开样本预演** replays the account proof at block 26,679,832 offline.
+  A failed live request never falls back to the example. Look for the green
+  conditional verdict, the original 0.01 ETH shortfall and the funded settlement.
+* Refresh the same tab to resume. The latest completed migration report and
+  proof are available for five minutes. HTML and JSON use a shortened address
+  and omit balances. **下载完整证据 JSON** under **技术依据** separately exports
+  the full public address, balance, proof and execution records.
+* **资产与授权检测** and **历史资产案例** in the footer open the separate asset
+  workflow. Its snapshots expire after ten minutes and its exports include
+  balances. **测试账户** runs a separate temporary wallet experiment with a
+  30-minute history. **清除本页数据** clears this tab's completed work.
+  Existing downloads stay on your device.
+
+The macOS launcher uses port 8766 when an older GUIXU service occupies 8765.
+Run `scripts/start_web.sh --no-open` to print the selected loopback URL on that Mac.
 
 No real wallet key or signature is required. Nothing is broadcast. Results depend
 on a single provider's block header, the proven state subset and an experimental
@@ -36,8 +53,9 @@ runs locally without an identity provider. Never expose either loopback UI to th
 
 For the separate Access-protected origin, install `uv sync --locked --extra beta`
 and run `.venv/bin/python -m guixu.readiness` from the checkout root. The default
-check runs offline and reports `walletFlow: NOT_RUN`. Add `--rpc drpc` for a
-read-only mainnet check of a public address outside the archives. A local pass leaves
+check runs the migration example, seven asset archives and a test account offline
+and reports `walletFlow: NOT_RUN`. Add `--rpc drpc` for a read-only mainnet
+rehearsal of a public address outside the archives. A local pass leaves
 public deployment, real-device acceptance and P1.6 reliability validation open.
 See [the operator guide](P1.7.zh.md) for the trust boundary, limits and rollback.
 

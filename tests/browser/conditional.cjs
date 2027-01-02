@@ -12,6 +12,7 @@ const fs = require("node:fs/promises");
     const dead = "0x" + "0".repeat(36) + "dead";
     const [addr, other] = process.env.DEAD === "1" ? [dead, exchange] : [exchange, dead];
     const input = p.locator("#publicAddress");
+    await p.click("#assetMode");
     assert.ok(await p.isChecked("#discover"));
     const extended = !offline && process.env.GUIXU_EXTENDED === "1";
     if (!extended) await p.uncheck("#discover");
@@ -56,6 +57,13 @@ const fs = require("node:fs/promises");
     console.log(await p.innerText("#readStatus"));
     assert.ok(await p.isVisible("#conditional"));
     assert.ok((await p.innerText("#conditional")).includes(addr.slice(-6)));
+    const { readProfile } = JSON.parse(await p.textContent("#statementBody pre"));
+    const expected = ["hydrate", ...(extended ? ["discover"] : []), "proofs", "replay"];
+    assert.deepEqual(Object.keys(readProfile.stages), ["account", ...expected]);
+    assert.ok(expected.includes(readProfile.slowestStage));
+    const times = expected.map((name) => readProfile.stages[name].elapsedMs);
+    assert.ok(times.every((ms) => Number.isSafeInteger(ms) && ms >= 0));
+    assert.equal(readProfile.stages[readProfile.slowestStage].elapsedMs, Math.max(...times));
     assert.ok(await p.isDisabled("#simulate"));
     await p.check("#assume");
     const stages = [];
@@ -77,6 +85,7 @@ const fs = require("node:fs/promises");
     await p.click("#evidence");
     const f = await wait;
     const data = JSON.parse(await fs.readFile(await f.path(), "utf8"));
+    assert.deepEqual(data.readProfile, readProfile);
     assert.equal(data.address, addr);
     assert.equal(data.executionChain, 31337);
     assert.equal(data.provider, providerName);
@@ -93,7 +102,10 @@ const fs = require("node:fs/promises");
     assert.deepEqual(data.rollback.frames, ["0x1", "0x1", "0x1", "0x1", "0x0"]);
     assert.deepEqual(data.rollback.before.storage, data.rollback.after.storage);
     assert.equal(data.rollback.before.code, data.rollback.after.code);
-    assert.equal(data.migration.before.balance_wei, data.initial.balance_wei);
+    assert.equal(
+      BigInt(data.migration.before.balance_wei),
+      BigInt(data.initial.balance_wei) + BigInt(data.sandboxFunding.added_wei),
+    );
     assert.equal(data.checks.length, count);
     assert.deepEqual(data.migration.before, data.rollback.before);
     const baseline = data.assets.WETH;
@@ -110,7 +122,7 @@ const fs = require("node:fs/promises");
       );
       w = row.operations;
     }
-    assert.equal(w.direct.status, BigInt(w.direct.before.sender) > 0n ? "SETTLED" : "REVERTED");
+    assert.equal(w.direct.status, "SETTLED");
     assert.match(await p.innerText("#simulation"), /WETH/);
     if (addr === dead) {
       assert.equal(w.direct.status, "SETTLED");

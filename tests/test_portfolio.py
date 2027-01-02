@@ -108,3 +108,27 @@ def test_missing_storage_never_assumed_zero(bundle):
     report = portfolio.replay(bundle, BLOCK, PYTHON, bundle / "partial")
     assert report["mismatched"] == 1
     assert "missing slot" in report["checks"][0]["sandbox"]["error"]
+
+
+def test_dependency_worker_never_reuses_state_or_probe_mode(bundle, pinned_eels):
+    payload, _ = portfolio.load_bundle(bundle, BLOCK)
+    expected = portfolio.execute(payload, PYTHON)
+    with portfolio.view_worker(PYTHON) as evaluate:
+        assert evaluate(payload) == expected
+        token = payload["queries"][0]["to"]
+        sparse = {k: v for k, v in payload["alloc"].items() if k != token}
+        missing = evaluate(dict(payload, alloc=sparse))
+        assert missing[0]["missing"] == {"address": token}
+        assert "writes" in evaluate(payload, probe=True)[0]
+        assert evaluate(payload) == expected
+
+
+def test_view_worker_timeout_reaps_stalled_process(monkeypatch, tmp_path):
+    import sys
+
+    script = tmp_path / "_bogota_views.py"
+    script.write_text("import time; time.sleep(20)")
+    monkeypatch.setattr(portfolio, "__file__", str(tmp_path / "portfolio.py"))
+    with portfolio.view_worker(sys.executable, timeout=0.15) as evaluate:
+        with pytest.raises(ValueError, match="timed out"):
+            evaluate({"queries": []})

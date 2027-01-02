@@ -123,7 +123,7 @@ def test_invitation_and_verified_application_identity(pilot, key):
 
 
 def test_invited_samples_only_mode_never_submits_an_address(pilot, key):
-    for path in ["/api/account", "/api/sandbox"]:
+    for path in ["/api/account", "/api/sandbox", "/api/rehearsal"]:
         status, _ = request(
             pilot,
             path,
@@ -135,6 +135,26 @@ def test_invited_samples_only_mode_never_submits_an_address(pilot, key):
         )
         assert status == 403
     assert not pilot.service.checks
+
+
+def test_invited_migration_evidence_is_separate_and_scoped(pilot, key):
+    ticket = "f" * 32
+    token = issue(key)
+    request_id = {"token": token, "HTTP_X_GUIXU_CHECK": ticket}
+    owner = (pilot.member(token), "1" * 64)
+    payload = {"report": {"status": "SUCCESS"}, "raw": {"snapshot": "private proof"}}
+    pilot.service.outcomes[(owner, ticket)] = (time.monotonic() + 30, (200, payload))
+    code, body = request(pilot, "/api/outcome", **request_id)
+    assert code == 200 and json.loads(body)["hasEvidence"] and b"private proof" not in body
+    code, body = request(pilot, "/api/evidence", **request_id)
+    assert code == 200 and json.loads(body)["snapshot"] == "private proof"
+    assert (
+        request(pilot, "/api/evidence", **request_id, HTTP_X_GUIXU_SESSION="2" * 64)[0] == 404
+    )
+    other = dict(request_id, token=issue(key, sub="second-user"))
+    assert request(pilot, "/api/evidence", **other)[0] == 404
+    assert request(pilot, "/api/clear", token=token, method="POST")[0] == 200
+    assert request(pilot, "/api/evidence", **request_id)[0] == 404
 
 
 def test_no_bodies_or_query_parameters_in_pilot(pilot, key):

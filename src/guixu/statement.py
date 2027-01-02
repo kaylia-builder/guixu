@@ -58,7 +58,7 @@ def base_views(r, add):
             text = f"配置值 {value}，未核对借贷余额"
         elif label.endswith(" decimals"):
             text = f"小数位数 {value}"
-        if r.get("views"):
+        if r.get("views") and "sandboxValue" not in c:
             text += "，切换后相同"
         add("账户与资产", label, VERIFIED, text, c.get("to", c.get("contract")))
     return values
@@ -231,6 +231,24 @@ def review(r):
         VERIFIED,
         r["mainnetRoot"] + " · 用于验证账户与所选存储证明。",
     )
+    if profile := r.get("readProfile"):
+        labels = {
+            "account": "账户读取与核验",
+            "hydrate": "补齐合约和存储",
+            "discover": "资产发现与依赖",
+            "proofs": "核验账户和存储证明",
+            "replay": "导入与只读重放",
+        }
+        for key, row in profile["stages"].items():
+            note = "（账户核实后最久）" if key == profile["slowestStage"] else ""
+            text = (
+                f"{labels[key]}{note} · {row['elapsedMs']} 毫秒，"
+                f"节点请求 {row['rpcCalls']} 次，失败 {row['rpcFailures']} 次，"
+                f"重试 {row['rpcRetries']} 次，合约回退 {row['rpcReverts']} 次。"
+            )
+            if row.get("reusedCalls"):
+                text += f"复用已核验的相同查询 {row['reusedCalls']} 次。"
+            add("快照与证明", "只读耗时", "中断" if row["failed"] else "实测", text)
     if r.get("accountOnly"):
         kind = r["kind"]
         add("快照与证明", "账户存储根", VERIFIED, r["storageRoot"])
@@ -321,7 +339,7 @@ def review(r):
             "前提与限制",
             "执行环境",
             SIM,
-            "旧密钥授权为假设。仅在沙盒链 31337 使用临时测试密钥，未补款、未广播。不会改变链上账户。",
+            "旧密钥授权为假设。沙盒链 31337，临时测试密钥，未广播。",
         )
         add(
             "前提与限制",
@@ -333,12 +351,9 @@ def review(r):
     if readonly and r.get("code") != "0x":
         risk("UNSUPPORTED", "仅可只读核验", "当前只支持空代码、空存储的账户切换。", UNSUPPORTED)
     if balance == 0:
-        risk(
-            "NO_ETH",
-            "没有可用 ETH",
-            "无法支付模拟迁移费用，未为账户补款。",
-            FAILED if not readonly else UNKNOWN,
-        )
+        risk("NO_ETH", "快照余额", "0 ETH", "提示")
+    elif balance < sum(int(item["estimatedWei"]) for item in estimates.values()):
+        risk("LOW_ETH", "快照余额", "低于自付手续费参考值。", "提示")
     if r["address"] == "0x" + "0" * 36 + "dead":
         risk(
             "BURN_ADDRESS",
@@ -364,11 +379,14 @@ def review(r):
         for key in ("migration", "followup"):
             fee(key, costs.STAGES[key], reference=estimates[key])
     else:
+        funds = r.get("sandboxFunding")
+        if funds and int(funds["added_wei"]):
+            add("费用与准备", "沙盒注入", SIM, f"+{eth(int(funds['added_wei']))} ETH")
         add(
             "费用与准备",
             "结算边界",
             SIM,
-            "迁移按原始快照起算，回滚为独立对照。试转和撤销从迁移后余额分别开始。预留额用于检查本金和手续费是否充足，独立分支不能相加。代入调用者没有交易费用。",
+            "切换和回滚从同一沙盒起点执行。试转和撤销各自从切换后开始，独立分支费用不能相加。",
         )
         native_rows(r, add, fee, risk, estimates)
     positions = render_assets(r, checks, add, fee, risk)
@@ -379,16 +397,8 @@ def review(r):
         and "WETH" not in checks
     ):
         risk("WETH_UNKNOWN", "WETH 操作未核对", "缺少 WETH 代码或存储证明，不能推断可用余额。")
-    if not risks:
-        risk("RECHECK", "使用前复核", "核对地址、网络、最新余额与授权清单。")
     for row in risks:
         add("风险与建议", row["label"], row["status"], row["text"])
-    add(
-        "风险与建议",
-        "准备建议",
-        "提示",
-        "对照钱包实际持仓和授权对象，确认迁移方案与费用来源。不要依据预演结果补款、转账或提交签名。",
-    )
     failures = sum(
         row["code"] in ("NATIVE_FAILURE", "ASSET_INCOMPLETE") and row["status"] == FAILED
         for row in risks
@@ -410,6 +420,7 @@ def review(r):
         "mode": "READ_ONLY" if readonly else "CONDITIONAL",
         "source": "离线公开样本" if archived else "联网主网快照",
         "balanceEth": eth(balance),
+        "injectedEth": eth(int(r.get("sandboxFunding", {}).get("added_wei", 0))),
         "failures": failures,
         "pending": pending,
         "switch": SKIP if readonly else SIM if m.get("status") == "SUCCESS" else FAILED,

@@ -14,6 +14,14 @@ from . import runtime, web
 def fields(path, headers):
     if path == "/api/conditional":
         return {}
+    if path in web.REPORT_PATHS:
+        names = (
+            "X-Public-Address",
+            "X-Guixu-Provider",
+            "X-Guixu-Consent",
+            "X-Assume-Authorization",
+        )
+        return {name: headers[name] for name in names if name in headers}
     names = (
         ("X-Guixu-Sample",)
         if path == "/api/sample"
@@ -37,7 +45,7 @@ def run(path, headers, progress, frozen=None):
         start_new_session=True,
     ) as proc:
         # A killed child cannot send its final counters. Treat partial RPC usage as unknown.
-        meter.incomplete = path in ("/api/account", "/api/sandbox")
+        meter.incomplete = path in web.LIVE_PATHS
 
         def terminate():
             try:

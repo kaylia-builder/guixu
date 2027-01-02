@@ -16,6 +16,7 @@ const assert = require("node:assert/strict");
       }
     });
     await page.goto("http://127.0.0.1:" + Number(process.env.GUIXU_PORT || 8765) + "/");
+    await page.click("#assetMode");
     await page.fill("#publicAddress", "invalid");
     await page.click("#readBtn");
     assert.match(await page.innerText("#readStatus"), /未向节点发送/);

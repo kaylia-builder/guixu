@@ -4,7 +4,8 @@ from . import discovery as d
 from . import fork
 from . import token_ops as t
 from .assets import PERMIT2, RECEIVER, WETH
-from .mainnet import RPCFailure
+from .fork_plan import USDC, USDT
+from .mainnet import RPCFailure, word
 from .migration import require
 from .protocol import qty, raw
 
@@ -14,7 +15,7 @@ MAX_OPERATORS = 3
 MAX_IDS = 2
 
 
-def select(url, owner, tag, events):
+def select(url, owner, tag, events, *, trials=False):
     """An RPC screening hit is only a reason to fetch proofs, not an accepted balance."""
     candidates = list(dict.fromkeys(events["tokens"]))
     operators = events["operators"]
@@ -76,6 +77,10 @@ def select(url, owner, tag, events):
         if kind == "ERC-20":
             balance = number("balanceOf(address)", owner)
             grants = [op for op in targets if number("allowance(address,address)", owner, op)]
+            if trials and token in (USDC[1], USDT) and balance == 0 and not grants:
+                unit = t.asset(kind, token)
+                unit.update(includeDecimals=True, trial=True)
+                selected.append((False, unit))
             if balance or grants:
                 for op in grants or [None]:
                     # WETH9 + Permit2 is already checked in the baseline. Include
@@ -146,10 +151,14 @@ def select(url, owner, tag, events):
     # Reserve room for each available interface, even on a busy exchange account.
     items = []
     for standard in ("ERC-20", "ERC-721", "ERC-1155"):
-        match = next((u for _, u in ordered if u["standard"] == standard), None)
+        match = next(
+            (u for _, u in ordered if u["standard"] == standard and not u.get("trial")), None
+        )
         if match:
             items.append(match)
-    items.extend(u for _, u in ordered if u not in items)
+    items.extend(u for _, u in ordered if u not in items and not u.get("trial"))
+    # Empty stablecoins may use spare capacity only, never displace a holding or grant.
+    items.extend(u for _, u in ordered if u.get("trial"))
     skipped += max(0, len(items) - MAX_ITEMS)
     return {
         "items": items[:MAX_ITEMS],
@@ -164,7 +173,7 @@ def expand(url, header, owner, state, progress):
     progress("正在扫描近期转移与授权事件")
     events = d.events(url, owner, qty(header["number"]))
     progress("正在筛选 ERC-20、ERC-721 和 ERC-1155 持仓与权限")
-    selection = select(url, owner, tag, events)
+    selection = select(url, owner, tag, events, trials=USDC[1] in state)
     items = selection.pop("items")
     scan = {k: v for k, v in events.items() if k not in ("tokens", "operators")}
     records = []
@@ -176,7 +185,12 @@ def expand(url, header, owner, state, progress):
             refs = fork.parallel(lambda q: fork.call(url, owner, q, tag), qs.values())
             require(all(not r["error"] for r in refs), "incomplete asset views")
             before = {k: t.decode(k, r["value"]) for k, r in zip(qs, refs, strict=True)}
-            require(t.holds(unit, before, owner) or t.has_grant(unit, before), "stale asset")
+            if unit.get("trial"):
+                require(before["sender"] == "0", "stale trial")
+            else:
+                require(
+                    t.holds(unit, before, owner) or t.has_grant(unit, before), "stale asset"
+                )
             if unit["standard"] == "ERC-721" and unit["tokenId"] is not None:
                 require(before["owner"] == owner, "wrong NFT owner")
             if unit["permission"] != "none":
@@ -204,8 +218,26 @@ def expand(url, header, owner, state, progress):
 
 
 def confirm(header, state, owner, inventory):
+    """Replay the union of asset views and check every original RPC observation."""
+    queries = {}
+    entries = []
     for entry in inventory["verified"]:
-        require(
-            t.read(header, state, owner, entry["item"]) == entry["before"],
-            "asset snapshot differs from RPC",
-        )
+        views = t.views(entry["item"], owner)
+        require(views and views.keys() == entry["before"].keys(), "incomplete asset views")
+        for field, query in views.items():
+            key = (query["to"], query["data"])
+            queries[key] = query
+            entries.append((field, key, entry["before"][field]))
+    if not queries:
+        return {}
+    results = t.execute(header, state, owner, list(queries.values()))
+    replayed = dict(zip(queries, results, strict=True))
+    confirmed = {}
+    for field, key, observed in entries:
+        result = replayed[key]
+        require(not result["error"], "unproven asset view")
+        require(t.decode(field, result["value"]) == observed, "asset snapshot differs from RPC")
+        # Asset return values are canonical single ABI words. Keep the node's
+        # observation, never substitute an EELS result for an upstream read.
+        confirmed[key] = word(observed)
+    return confirmed

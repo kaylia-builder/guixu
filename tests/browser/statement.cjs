@@ -12,6 +12,7 @@ const { pathToFileURL } = require("node:url");
     for (const width of [390, 1200]) {
       const page = await b.newPage({ viewport: { width, height: 844 } });
       await page.goto(origin);
+      await page.click("#assetMode");
       await page.uncheck("#discover");
       const input = page.locator("#publicAddress");
       const report = page.locator("#statementBody");
@@ -46,6 +47,24 @@ const { pathToFileURL } = require("node:url");
         assert.notEqual(data.localRoot, data.mainnetRoot);
         assert.equal(data.review.fees.deployment.chargedWei, null);
         assert.equal(data.review.fees.delegation.chargedWei, null);
+        const { stages, slowestStage } = data.readProfile;
+        const labels = {
+          account: "账户读取与核验",
+          hydrate: "补齐合约和存储",
+          proofs: "核验账户和存储证明",
+          replay: "导入与只读重放",
+        };
+        assert.deepEqual(Object.keys(stages), Object.keys(labels));
+        const timings = data.review.groups["快照与证明"].filter((r) => r.label === "只读耗时");
+        assert.equal(timings.length, Object.keys(labels).length);
+        for (const [index, [key, label]] of Object.entries(labels).entries()) {
+          const row = timings[index];
+          assert.equal(row.status, "实测");
+          assert.ok(row.text.startsWith(label));
+          assert.equal(row.text.includes("账户核实后最久"), key === slowestStage);
+          assert.ok(row.text.includes(`${stages[key].elapsedMs} 毫秒`));
+          assert.ok(row.text.includes(`节点请求 ${stages[key].rpcCalls} 次`));
+        }
         assert.equal(
           data.review.groups["账户与资产"].find((r) => r.label === "其他资产和授权").status,
           "未知",
@@ -57,7 +76,11 @@ const { pathToFileURL } = require("node:url");
           assert.deepEqual(JSON.parse(await body.locator("pre").textContent()), data);
           assert.equal(await body.textContent(), await report.textContent());
           assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), width);
-          await body.locator('[data-group="快照与证明"] > summary').click();
+          const proof = body.locator('[data-group="快照与证明"]');
+          await proof.locator("summary").click();
+          for (const row of timings) {
+            assert.ok(await proof.getByText(row.text, { exact: true }).isVisible());
+          }
           assert.ok(await body.getByText(data.mainnetRoot, { exact: false }).first().isVisible());
           assert.match(await body.innerText(), /真实控制权/);
         }
@@ -69,11 +92,19 @@ const { pathToFileURL } = require("node:url");
       assert.equal(source.review.fees.migration.chargedWei, null);
       await run();
       const actual = await compare("conditional");
+      assert.deepEqual(actual.readProfile, source.readProfile);
       assert.equal(actual.mainnetRoot, source.mainnetRoot);
       assert.equal(actual.localRoot, source.localRoot);
       assert.equal(actual.review.fees.migration.chargedWei, actual.migration.fee_wei);
-      assert.equal(actual.assets.WETH.direct.status, "REVERTED");
-      assert.equal(actual.review.groups.WETH.find((x) => x.label === "转移").status, "失败");
+      assert.equal(actual.assets.WETH.snapshot.sender, "0");
+      assert.equal(actual.assets.WETH.direct.status, "SETTLED");
+      assert.equal(actual.assets.WETH.direct.before.sender, "1");
+      assert.equal(actual.assets.WETH.rollback.status, "ROLLED_BACK");
+      assert.equal(actual.review.groups.WETH.find((x) => x.label === "转移").status, "条件模拟");
+      assert.equal(actual.review.positions[0].balance, "0 最小单位");
+      assert.equal(actual.review.overview.failures, 0);
+      assert.equal(await report.locator(".gx-position summary .gx-state").innerText(), "沙盒到账");
+      assert.equal(await report.locator(".gx-attention").count(), 0);
       await page.route(
         "**/api/conditional",
         (r) => r.fulfill({ status: 422, json: { error: "测试失败" } }),

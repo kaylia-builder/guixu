@@ -6,6 +6,7 @@ const preview = document.documentElement.dataset.host === "preview";
 const pilot = invited || preview;
 const expectedHost = preview ? "LOCAL_PREVIEW" : "INVITED_SERVER";
 const liveAllowed = !pilot || document.documentElement.dataset.live === "yes";
+const migrationReady = typeof migrationMatches === "function" && typeof renderMigration === "function";
 const interrupted = invited
   ? "无法连接测试服务器，请确认网络和邀请登录状态，刷新页面后重试。"
   : "无法连接本地服务，请确认服务已启动，再尝试恢复。";
@@ -37,7 +38,6 @@ sessionStorage.setItem("guixu", owner);
 if (pilot) {
   $("network").textContent = preview ? "本机预览" : "邀请测试";
   $("pilotNotice").hidden = false;
-  $("consentLabel").hidden = !liveAllowed;
   if (preview) {
     $("pilotNotice").querySelector("strong").textContent = "邀请版 · 本机预览";
     $("pilotNotice").querySelector("p").textContent =
@@ -116,27 +116,38 @@ $("flow").innerHTML = stages
   )
   .join("");
 
+let assetInspection = false;
 function chooseMode(test) {
   $("rpcConsent").checked = false;
   sessionStorage.setItem("guixu.mode", test ? "test" : "public");
-  $("publicMode").setAttribute("aria-pressed", String(!test && !$("sample").value));
+  $("publicMode").setAttribute("aria-pressed", String(!test && !$("sample").value && !assetInspection));
   $("testMode").setAttribute("aria-pressed", String(test));
   $("lookup").hidden = $("publicIntro").hidden = test;
   $("testArea").hidden = $("testIntro").hidden = $("historyBtn").hidden = !test;
   document.body.dataset.mode = test ? "test" : "public";
 }
-function switchSource(sample) {
+function switchSource(sample, assets = false) {
+  assetInspection = assets;
   chooseMode(false);
   $("sample").value = sample;
   $("sample").onchange();
+  if (assets) {
+    $("discover").checked = true;
+    $("discover").onchange();
+  }
   $(sample ? "sample" : "publicAddress").focus({ preventScroll: true });
   $("lookup").scrollIntoView({ block: "start" });
 }
 $("demoMode").onclick = () => switchSource("erc721");
-$("publicMode").onclick = $("backToWallet").onclick = () => {
-  if ($("sample").value) switchSource("");
-  else chooseMode(false);
-};
+$("assetMode").hidden = !liveAllowed;
+$("assetMode").onclick = () => switchSource("", true);
+$("publicMode").onclick =
+  $("backToWallet").onclick =
+  $("backToMigration").onclick =
+    () => {
+      if ($("sample").value || assetInspection) switchSource("");
+      else chooseMode(false);
+    };
 $("testMode").onclick = () => chooseMode(true);
 chooseMode(sessionStorage.getItem("guixu.mode") === "test");
 
@@ -379,10 +390,13 @@ health();
 setInterval(health, 15000);
 restore();
 
+const pendingKey = "guixu.rehearsal";
+const savedTicket = sessionStorage.getItem(pendingKey);
 let revision = 0,
   frozen = null;
-async function checkedRequest(path, headers, element, valid, timeout) {
-  const id = crypto.randomUUID().replaceAll("-", "");
+async function checkedRequest(path, headers, element, valid, timeout, ticket) {
+  const id = ticket?.id || crypto.randomUUID().replaceAll("-", "");
+  const asynchronous = pilot || !!ticket;
   const common = { "X-Guixu-Session": owner, "X-Guixu-Check": id };
   const start = performance.now();
   let pending = true,
@@ -423,14 +437,16 @@ async function checkedRequest(path, headers, element, valid, timeout) {
       }
     }
   }
-  if (!pilot) timer = setTimeout(update, 600);
+  if (!asynchronous) timer = setTimeout(update, 600);
   try {
-    let response = await request(path, {
-      method: "POST",
-      headers: { ...common, ...headers },
-      signal,
-    });
-    while (pilot && response.status === 202) {
+    let response = ticket?.resume
+      ? await outcome()
+      : await request(path, {
+          method: "POST",
+          headers: { ...common, ...headers },
+          signal,
+        });
+    while (asynchronous && response.status === 202) {
       showStage((await response.json()).stage);
       await new Promise((resolve) => setTimeout(resolve, 900));
       response = await outcome();
@@ -446,43 +462,91 @@ function clearReport() {
   $("statement").hidden = $("evidence").hidden = true;
   $("evidence").onclick = $("reportHtml").onclick = null;
   $("statementBody").replaceChildren();
+  $("statementBody").classList.remove("gx-migration");
+  $("factDetails").hidden = false;
+  $("evidence").textContent = "下载证据 JSON";
 }
 
-function presentReport(data, valid) {
+function presentReport(data, valid, ticket) {
   // Exclude the server-side snapshot handle from both downloads.
-  const { snapshot, ...record } = data;
+  const { snapshot, ...record } = ticket ? data.report : data;
   const json = JSON.stringify(record, null, 2);
   const report = $("statementBody");
-  $("reportTitle").textContent =
-    (record.sample ? "离线案例" : "钱包") + (record.migration ? "预演报告" : "检测报告");
-  if (record.review.version !== 2) throw new Error("Unsupported local report version");
-  renderStatement(report, record, json);
+  if (ticket) {
+    $("reportTitle").textContent = "以太坊账户抗量子迁移预演报告";
+    $("factDetails").hidden = true;
+    $("evidence").textContent = "下载报告 JSON";
+    renderMigration(report, record, json, data.hasEvidence ? fullEvidence : null);
+  } else {
+    $("reportTitle").textContent =
+      (record.sample ? "离线案例" : "钱包") + (record.migration ? "预演报告" : "检测报告");
+    if (record.review.version !== 2) throw new Error("Unsupported local report version");
+    renderStatement(report, record, json);
+  }
   function download(ext, body, mime) {
     if (!valid() || $("statement").hidden) return;
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([body], { type: mime }));
-    link.download =
-      [
-        "GUIXU",
-        record.sample || "mainnet",
-        record.migration ? (invited ? "invited" : "local") : "snapshot",
-        record.block,
-        record.address,
-      ].join("-") +
-      "." +
-      ext;
+    link.download = ticket
+      ? [
+          "GUIXU",
+          ticket.source === "demo" ? "demo" : "migration",
+          record.block || "unknown",
+          record.address,
+        ].join("-") +
+        "." +
+        ext
+      : [
+          "GUIXU",
+          record.sample || "mainnet",
+          record.migration ? (invited ? "invited" : "local") : "snapshot",
+          record.block,
+          record.address,
+        ].join("-") +
+        "." +
+        ext;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+  }
+  async function fullEvidence(button, message) {
+    if (!valid()) return;
+    message.textContent = "";
+    button.disabled = true;
+    try {
+      const response = await request("/api/evidence", {
+        headers: { "X-Guixu-Session": owner, "X-Guixu-Check": ticket.id },
+        signal: AbortSignal.timeout(12000),
+      });
+      const raw = await response.json();
+      if (!valid()) return;
+      if (
+        !response.ok ||
+        raw.snapshot?.address !== data.address ||
+        raw.snapshot?.header?.hash !== record.hash ||
+        JSON.stringify(raw.report) !== JSON.stringify(record)
+      ) {
+        message.textContent = failure(response, raw, "无法绑定本次预演证据，请重新预演。");
+        return;
+      }
+      download("evidence.json", JSON.stringify(raw, null, 2), "application/json");
+    } catch {
+      if (valid()) message.textContent = interrupted;
+    } finally {
+      button.disabled = false;
+    }
   }
   $("reportHtml").onclick = () => {
     const css = Array.from(document.styleSheets)
       .flatMap((s) => Array.from(s.cssRules, (rule) => rule.cssText))
       .filter((s) => s.includes(".gx-report"))
       .join("\n");
+    const copy = report.cloneNode(true);
+    for (const el of copy.querySelectorAll("[data-online]")) el.remove();
+    for (const details of copy.querySelectorAll("details")) details.open = false;
     const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
       <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'">
       <meta name="viewport" content="width=device-width,initial-scale=1">
-      <title>归墟 · 预演报告</title><style>${css}</style></head><body>${report.outerHTML}</body></html>`;
+      <title>归墟 · 预演报告</title><style>${css}</style></head><body>${copy.outerHTML}</body></html>`;
     download("html", html, "text/html;charset=utf-8");
   };
   $("evidence").onclick = () => download("json", json, "application/json");
@@ -491,6 +555,9 @@ function presentReport(data, valid) {
 }
 
 function invalidate() {
+  sessionStorage.removeItem(pendingKey);
+  $("resumeRead").hidden = true;
+  $("demoRehearsal").disabled = false;
   $("rpcConsent").checked = false;
   $("clearSuccess").hidden = true;
   clearReport();
@@ -517,7 +584,8 @@ function privacy() {
     (invited
       ? "地址经 Cloudflare 和测试服务器发送至 " + provider + "，节点可见服务器出口 IP。"
       : "本机将地址发送至 " + provider + "，节点可见你的出口 IP。") +
-    "不会自动更换节点。快照最多保留 10 分钟，第三方日志按各自政策保留。";
+    (assetInspection ? "快照最多保留 10 分钟。" : "本次只核验账户，报告和证明暂存 5 分钟。") +
+    "第三方日志按各自政策保留。";
 }
 $("provider").onchange = () => {
   invalidate();
@@ -533,21 +601,40 @@ $("discover").onchange = () => {
 $("sample").onchange = () => {
   invalidate();
   const archive = !!$("sample").value;
+  const basic = !archive && !assetInspection;
+  $("addressForm").hidden = basic && !migrationReady;
+  $("versionNotice").hidden = !basic || migrationReady;
+  if (invited && !migrationReady)
+    $("versionNotice").textContent = "迁移报告组件未加载。请刷新页面或稍后重试。";
   $("publicAddress").value = "";
   $("publicAddress").disabled = $("liveOptions").hidden = archive || !liveAllowed;
   $("walletUnavailable").hidden = liveAllowed || archive;
-  $("addressForm").hidden = !liveAllowed && !archive;
+  $("readBtn").hidden = !liveAllowed && !archive;
+  $("assetOptions").hidden = !assetInspection;
+  $("consentLabel").hidden = !basic && !pilot;
+  $("consentText").textContent = basic
+    ? "我同意本次只读查询，并理解旧密钥授权仅为沙盒假设"
+    : "我同意将此地址发送至所选节点，进行本次只读检测";
+  $("demoRehearsal").hidden = $("demoHint").hidden = !basic;
+  $("backToMigration").hidden = !assetInspection;
+  if (!assetInspection) $("discover").checked = false;
+  privacy();
   $("archiveOptions").hidden = !archive;
   $("demoMode").hidden = archive;
-  $("publicIntro").querySelector("h1").textContent = archive ? "离线演示" : "抗量子迁移预演";
+  $("publicIntro").querySelector("h1").textContent = archive
+    ? "离线演示"
+    : assetInspection
+      ? "资产与授权检测"
+      : "抗量子迁移预演";
   $("publicIntro").querySelector("p").textContent = archive
     ? "仅复核历史案例，不查询你的钱包，也不访问主网。"
-    : "输入你的以太坊钱包地址，检查资产与授权，预演换密钥后能否转账。";
-  $("readBtn").textContent = archive ? "核对历史案例" : "开始检测";
-  $("publicMode").setAttribute(
-    "aria-pressed",
-    String(document.body.dataset.mode === "public" && !archive),
-  );
+    : assetInspection
+      ? "独立核验资产与授权，按需预演沙盒中的资产操作。"
+      : liveAllowed
+        ? "输入以太坊公开地址，在账户副本中模拟密钥切换，查看迁移报告。"
+        : "用公开样本在账户副本中模拟密钥切换，查看迁移报告。";
+  $("readBtn").textContent = archive ? "核对历史案例" : assetInspection ? "开始检测" : "开始预演";
+  $("publicMode").setAttribute("aria-pressed", String(document.body.dataset.mode === "public" && basic));
 };
 $("sample").value = "";
 $("sample").onchange();
@@ -586,14 +673,15 @@ $("addressForm").onsubmit = async (event) => {
     }
     return;
   }
-  if (!sample && pilot && (!liveAllowed || !consent)) {
+  if (!sample && (pilot || !assetInspection) && (!liveAllowed || !consent)) {
     status.className = "error";
     status.textContent = liveAllowed
-      ? "请先确认本次查询的数据去向。未向节点发送请求。"
+      ? "请先确认本次查询的数据去向和模拟前提。未向节点发送请求。"
       : "本站已暂停钱包检测。";
     if (liveAllowed) $("rpcConsent").focus();
     return;
   }
+  if (!sample && !assetInspection) return startRehearsal(provider);
   const valid = () =>
     revision === stamp && field.value.trim() === address && $("sample").value === sample;
   $("readBtn").disabled = true;
@@ -812,3 +900,114 @@ $("simulate").onclick = async () => {
     }
   }
 };
+
+// A reload can only poll the same random ticket. No address, proof, consent or report is persisted.
+async function startRehearsal(source, resumeId) {
+  if (!migrationReady) return;
+  const ticket = { source, id: resumeId || crypto.randomUUID().replaceAll("-", ""), resume: !!resumeId };
+  const demo = source === "demo";
+  const stamp = revision;
+  const field = $("publicAddress");
+  const status = $("readStatus");
+  let expected = field.value.trim().toLowerCase();
+  const valid = () =>
+    stamp === revision &&
+    field.value.trim().toLowerCase() === expected &&
+    !$("sample").value &&
+    !assetInspection &&
+    (demo || source === $("provider").value);
+  sessionStorage.setItem(pendingKey, source + "/" + ticket.id);
+  $("readBtn").disabled = $("demoRehearsal").disabled = true;
+  $("resumeRead").hidden = true;
+  $("rpcConsent").checked = false;
+  status.className = "";
+  status.textContent = ticket.resume
+    ? "正在找回本页预演…"
+    : demo
+      ? "正在读取历史账户证明，不访问主网…"
+      : "正在核验以太坊主网账户…";
+  if (!ticket.resume) status.scrollIntoView({ block: "nearest" });
+  try {
+    const headers = { "X-Assume-Authorization": "yes" };
+    if (!demo && !ticket.resume)
+      Object.assign(headers, {
+        "X-Public-Address": expected,
+        "X-Guixu-Provider": source,
+        "X-Guixu-Consent": "rpc",
+      });
+    const response = await checkedRequest(
+      demo ? "/api/demo" : "/api/rehearsal",
+      headers,
+      status,
+      valid,
+      205000,
+      ticket,
+    );
+    const data = await response.json();
+    if (!valid()) return;
+    if (!response.ok) {
+      sessionStorage.removeItem(pendingKey);
+      status.className = "error";
+      status.textContent = failure(
+        response,
+        data,
+        "⚪ 当前无法判断或暂不支持。未获得可核验的预演结果。",
+      );
+      return;
+    }
+    if (
+      !migrationMatches(
+        data,
+        demo,
+        expected,
+        ticket.resume,
+        $("provider").selectedOptions[0].textContent,
+      ) ||
+      (pilot && data.executionHost !== expectedHost)
+    ) {
+      sessionStorage.removeItem(pendingKey);
+      status.className = "error";
+      status.textContent = "⚪ 当前无法判断或暂不支持。预演与请求不一致，已丢弃结果。";
+      return;
+    }
+    if (ticket.resume && !demo) {
+      expected = data.address;
+      field.value = expected;
+    }
+    presentReport(data, valid, ticket);
+    $("accountResult").hidden = false;
+    status.textContent = "";
+    if (!$("lookup").hidden) {
+      $("reportTitle").focus({ preventScroll: true });
+      $("statement").scrollIntoView({ block: "start" });
+    }
+  } catch {
+    if (!valid()) return;
+    clearReport();
+    status.className = "error";
+    status.textContent = "⚪ 当前无法判断或暂不支持。连接中断，可恢复查询进度，无需重新提交地址。";
+    $("resumeRead").hidden = false;
+    $("resumeRead").onclick = () => {
+      if (valid()) startRehearsal(source, ticket.id);
+    };
+  } finally {
+    if (valid()) $("readBtn").disabled = $("demoRehearsal").disabled = false;
+  }
+}
+
+$("demoRehearsal").onclick = () => {
+  invalidate();
+  $("publicAddress").value = "";
+  startRehearsal("demo");
+};
+
+if (/^(demo|drpc|publicnode)\/[a-f0-9]{32}$/.test(savedTicket || "")) {
+  const [source, id] = savedTicket.split("/");
+  if (source === "demo" || liveAllowed) {
+    if (source !== "demo") {
+      $("provider").value = source;
+      privacy();
+    }
+    startRehearsal(source, id);
+  }
+}

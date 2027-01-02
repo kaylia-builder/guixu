@@ -1,7 +1,7 @@
 """Bounded mainnet discovery. Events and screening calls are hints, never state proofs."""
 
 from . import fork, mainnet
-from .fork_plan import USDC, WETH
+from .fork_plan import USDC, USDT, WETH
 from .mainnet import word
 from .protocol import digest, qty, raw
 
@@ -9,7 +9,7 @@ ZERO = "0x" + "00" * 20
 TOKENS = {
     WETH[1]: "WETH",
     USDC[1]: "USDC",
-    "0xdac17f958d2ee523a2206206994597c13d831ec7": "USDT",
+    USDT: "USDT",
     "0x6b175474e89094c44da98b954eedeac495271d0f": "DAI",
     "0x2260fac5e5542a773aa44fbcfedf7c193bc2c599": "WBTC",
     "0x514910771af9ca656af840dff83e8264ecf986ca": "LINK",

@@ -56,3 +56,19 @@ def test_unsupported_wallet_preserves_verified_identity_without_inventing_assets
     snapshot["balance"] = "0x1"
     status, error = web.read_account(snapshot["address"], build=True)
     assert status == 502 and "review" not in error
+
+
+@pytest.mark.parametrize(
+    "prefix,kind", [("ef0100", "委托账户"), ("ef0101", "委托账户"), ("ef0102", "合约账户")]
+)
+def test_same_delegation_labels_in_both_read_flows(prefix, kind):
+    code = "0x" + prefix + "12" * 20
+    assert web.account_rehearsal.kind_of(code, "") == kind
+    _, result = web.account_record(
+        "0x" + "ab" * 20,
+        {"balance": "0x0", "nonce": "0x0", "code": code},
+        {"number": "0x01", "hash": "0x00"},
+        "offline",
+        {},
+    )
+    assert result["kind"] == kind

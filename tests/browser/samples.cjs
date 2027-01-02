@@ -25,7 +25,8 @@ const { pathToFileURL } = require("node:url");
     await page.goto(base);
     assert.ok((await page.isVisible("#publicMode")) && (await page.isHidden("#start")));
     assert.ok(await page.isHidden("#sample"));
-    assert.ok(await page.isChecked("#discover"));
+    assert.ok(await page.isHidden("#discover"));
+    assert.ok(!(await page.isChecked("#discover")));
     const options = await page.locator("#sample option").evaluateAll((rows) => rows.map((r) => r.value));
     assert.deepEqual(options.sort(), [
       "",

@@ -7,7 +7,7 @@
     <meta name="site-kind" content="software" />
     <meta
       name="description"
-      content="核对以太坊公开快照，在沙盒中预演密钥切换、资产转移与授权操作。无需私钥，不广播交易。"
+      content="输入以太坊公开地址，归墟会在账户副本中预演抗量子密钥切换，生成迁移报告。无需私钥，不广播交易。"
     />
     <meta name="theme-color" content="#f6f8f7" />
     <title>归墟 GUIXU · 抗量子迁移预演</title>
@@ -15,6 +15,7 @@
     <link rel="stylesheet" href="/app.css" />
     <script defer src="/orbit.js"></script>
     <script defer src="/report.js"></script>
+    <script defer src="/migration.js"></script>
     <script defer src="/app.js"></script>
   </head>
   <body>
@@ -60,7 +61,7 @@
           >归墟 <span>GUIXU</span>
         </a>
         <div class="modes" role="group" aria-label="选择预演方式">
-          <button id="publicMode" aria-controls="lookup" aria-pressed="true">钱包检测</button>
+          <button id="publicMode" aria-controls="lookup" aria-pressed="true">迁移预演</button>
           <button id="testMode" aria-controls="testArea" aria-pressed="false">测试账户</button>
         </div>
         <button id="historyBtn" hidden>
@@ -83,7 +84,7 @@
           </div>
           <div id="publicIntro">
             <h1>抗量子迁移预演</h1>
-            <p>输入你的以太坊钱包地址，检查资产与授权，预演换密钥后能否转账。</p>
+            <p>输入以太坊公开地址，在账户副本中模拟密钥切换，查看迁移报告。</p>
             <div class="hint">
               <svg><use href="#shield" /></svg>无需连接钱包或签名，交易不会广播
             </div>
@@ -108,13 +109,16 @@
         </div>
       </section>
       <section class="panel" id="lookup">
+        <p id="versionNotice" role="alert" hidden>
+          迁移报告组件未加载。请刷新页面。若仍有提示，请重新打开「归墟网页版」或重启本机服务。
+        </p>
         <p id="walletUnavailable" role="status" hidden>
           本站已暂停钱包检测，未向节点发送任何地址。请稍后重试。
         </p>
         <form id="addressForm" autocomplete="off" novalidate>
           <div id="liveOptions">
             <div class="wallet-heading">
-              <h2 class="step-title"><span>1</span><label for="publicAddress">以太坊钱包地址</label></h2>
+              <h2 class="step-title"><label for="publicAddress">以太坊钱包地址</label></h2>
               <label id="nodeOptions"
                 >主网节点
                 <select id="provider">
@@ -133,27 +137,28 @@
               required
             />
             <p id="safety" class="note">只填公开地址，请勿输入私钥或助记词。</p>
-            <label class="discovery">
-              <input type="checkbox" id="discover" checked aria-describedby="scopeHint" />
-              自动发现代币、NFT 与授权
-            </label>
-            <p id="scopeHint" class="note">
-              核对 8 项基础查询，另查最多 6 组资产与授权。通常需要几分钟，未列出的资产仍未知。
-            </p>
+            <div id="assetOptions" hidden>
+              <label class="discovery">
+                <input type="checkbox" id="discover" aria-describedby="scopeHint" />
+                自动发现代币、NFT 与授权
+              </label>
+              <p id="scopeHint" class="note">仅核对账户和 8 项基础查询，预演限于 ETH 和 WETH。</p>
+              <p class="note">此独立检测会展示并导出完整地址、余额与授权。沙盒可能补充测试资产。</p>
+            </div>
             <p class="note" id="privacy"></p>
-            <label class="discovery" id="consentLabel" hidden>
+            <label class="discovery" id="consentLabel">
               <input type="checkbox" id="rpcConsent" aria-describedby="privacy" />
-              我同意将此地址发送至所选节点，进行本次只读检测
+              <span id="consentText">我同意本次只读查询，并理解旧密钥授权仅为沙盒假设</span>
             </label>
           </div>
           <div id="archiveOptions" hidden>
             <div class="wallet-heading">
               <h2 class="step-title">离线演示</h2>
-              <button id="backToWallet" type="button">返回钱包检测</button>
+              <button id="backToWallet" type="button">返回迁移预演</button>
             </div>
             <label for="sample">选择历史案例</label>
             <select id="sample" autocomplete="off">
-              <option value="">返回钱包检测</option>
+              <option value="">返回迁移预演</option>
               <optgroup label="历史区块">
                 <option value="core">ETH 和 WETH · 8 项主网查询</option>
                 <option value="usdc">USDC · 有限额度</option>
@@ -168,16 +173,22 @@
               仅复核这个案例在历史区块的记录，无法反映你的钱包或当前持仓。
             </p>
           </div>
-          <button type="submit" id="readBtn">开始检测</button>
+          <div class="submit-row">
+            <button type="submit" id="readBtn">开始预演</button>
+            <button type="button" id="demoRehearsal" aria-describedby="demoHint">用公开样本预演</button>
+            <button type="button" id="backToMigration" hidden>返回迁移预演</button>
+          </div>
+          <p class="note" id="demoHint">公开样本使用历史证明，假设旧密钥已授权，无需提交你的地址。</p>
         </form>
         <p id="readStatus" role="status"></p>
+        <button type="button" id="resumeRead" hidden>恢复预演进度</button>
         <div id="accountResult" hidden>
           <section id="conditional" hidden>
             <h2 class="step-title"><span>2</span>运行条件预演</h2>
             <code id="boundAccount"></code>
             <p>
               使用临时测试密钥在沙盒链 31337 切换权限，分别试转 ETH
-              和已核验资产。不会补款或广播，也无法验证真实控制权。快照在服务内存中最多保留 10 分钟。
+              和已核验资产。不广播交易。快照在服务内存中最多保留 10 分钟。
             </p>
             <label><input id="assume" type="checkbox" /> 我理解并假设旧密钥已授权，仅用于本次模拟</label>
             <button class="primary" id="simulate" disabled>运行条件预演</button>
@@ -185,7 +196,7 @@
           </section>
           <section id="statement" hidden>
             <div class="report-tools">
-              <h2 class="step-title" id="reportTitle">钱包检测报告</h2>
+              <h2 class="step-title" id="reportTitle" tabindex="-1">钱包检测报告</h2>
               <button id="reportHtml">下载离线报告</button>
               <button id="evidence" hidden>下载证据 JSON</button>
             </div>
@@ -257,8 +268,9 @@
         <details>
           <summary>数据去向与保留时间</summary>
           <p>
-            <span id="accessInfo">Cloudflare 处理登录和访问请求。</span>归墟只在服务内存暂存快照（最多 10
-            分钟）、查询结果（最多 60 秒）和测试账户报告（最多 30
+            <span id="accessInfo">Cloudflare 处理登录和访问请求。</span
+            >归墟只在服务内存暂存账户预演报告和证明（最多 5 分钟）、资产检测快照（最多 10
+            分钟）、资产检测结果（最多 60 秒）和测试账户报告（最多 30
             分钟）。当前页面和下载文件会保留已显示的数据。
           </p>
           <p>可在页底清除本页记录。第三方日志的保留时间取决于各自政策，归墟不能删除这些日志。</p>
@@ -267,7 +279,8 @@
     </main>
     <footer class="wrap">
       <span>GUIXU　/　EELS Bogota</span><span>交易仅在沙盒执行，不会广播上链</span>
-      <button id="demoMode">离线演示</button>
+      <button id="assetMode">资产与授权检测</button>
+      <button id="demoMode">历史资产案例</button>
       <button id="clearBtn">清除本页数据</button>
     </footer>
     <dialog id="clearDialog" aria-labelledby="clearTitle" aria-describedby="clearInfo">
@@ -292,13 +305,13 @@
         <div id="liveHelp">
           <h3>如何查看自己的账户？</h3>
           <p>
-            在「钱包检测」粘贴以太坊主网地址。阅读数据去向，点「开始检测」。先查看只读结果，确认旧密钥授权假设后才能在副本中预演。
+            在「迁移预演」粘贴以太坊主网公开地址。确认查询节点和授权假设后，点「开始预演」。归墟只复制这个账户，在沙盒中验证切换、回滚和两档
+            ETH 试转。不扫描代币、NFT 和 DeFi 仓位。
           </p>
         </div>
         <h3>如何离线体验？</h3>
         <p>
-          在页底点「离线演示」，再选择历史案例。它们使用历史证明，无需访问主网节点。只读与条件预演报告均可下载，快照在服务内存最多保留
-          10 分钟，下载文件会保留地址和余额。
+          点「用公开样本预演」即可复核历史区块的账户。两笔试转互相独立，余额不足时另用测试资金作对照。若要查看资产和授权，可在页底单独选择检测或历史案例。
         </p>
         <h3>测试账户有什么区别？</h3>
         <p>
@@ -307,12 +320,13 @@
         </p>
         <h3>迁移后会发生什么？</h3>
         <p>
-          我们先用旧密钥转账，再切换到抗量子密钥，核对新密钥能否转账、旧密钥是否已失效。另一次故意失败的迁移用于检查权限能否恢复。
+          公开地址预演假设旧密钥同意授权，保留原有地址，使用临时新密钥试转。故意让迁移的最后一步失败，可核对委托和存储能否恢复。只有测试账户会实际验证临时旧密钥是否失效。
         </p>
         <h3>怎样保存结果？</h3>
         <p>
-          测试账户页面可回看本标签页最近 30 分钟内完成的测试。关闭标签页或重启服务后可能无法找回。下载的
-          HTML 报告可离线阅读、打印，并包含原始 JSON。
+          账户预演中刷新本标签页会继续查询进度。完成后 5 分钟内可恢复本页最后一份报告。普通 HTML 和 JSON
+          仅含缩写地址。技术依据中单独下载的完整证据包含公开地址和余额，请妥善保管。测试账户记录保留 30
+          分钟。
         </p>
         <p>密钥不会保存。请勿向测试地址转入资产。本次测试无法判断你的真实钱包能否迁移。</p>
       </section>

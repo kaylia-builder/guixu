@@ -50,17 +50,26 @@ def public_sample(name):
     )
 
 
-@pytest.mark.parametrize("name,status", [("dead-weth", "SETTLED"), ("weth", "REVERTED")])
-def test_public(name, status, pinned_eels):
+@pytest.mark.parametrize("name", ["dead-weth", "weth"])
+def test_public(name, pinned_eels):
     result = public_sample(name)
     ops = result["assets"]["WETH"]
-    assert ops["direct"]["status"] == status
+    assert ops["direct"]["status"] == "SETTLED"
     assert "revoke" not in ops
-    if status == "SETTLED":
-        assert ops["rollback"]["before"] == ops["rollback"]["after"]
-        assert ops["direct"]["after"]["receiver"] == "1"
+    assert ops["rollback"]["before"] == ops["rollback"]["after"] == ops["direct"]["before"]
+    assert ops["direct"]["after"]["receiver"] == "1"
+    position = result["review"]["positions"][0]
+    if name == "weth":
+        assert result["sandboxFunding"]["tokens"] == {assets.WETH: "1"}
+        assert ops["snapshot"]["sender"] == "0"
+        assert ops["direct"]["before"]["sender"] == "1"
+        assert position["balance"] == "0 最小单位"
+        assert not position["activeGrant"]
+        assert int(result["checks"][0]["value"], 16) == 0
+        assert int(result["checks"][0]["sandboxValue"], 16) == 1
     else:
-        assert ops["direct"]["before"] == ops["direct"]["after"]
+        assert not result["sandboxFunding"]["tokens"]
+        assert ops["snapshot"] == ops["direct"]["before"]
 
 
 if __name__ == "__main__":

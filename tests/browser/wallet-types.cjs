@@ -33,6 +33,7 @@ const { pathToFileURL } = require("node:url");
   }
   try {
     await page.goto("http://127.0.0.1:8788/");
+    await page.click("#assetMode");
     const contract = "0x6b175474e89094c44da98b954eedeac495271d0f";
     await lookup(contract);
     assert.ok(await page.isVisible("#statement"), "missing verified contract identity");

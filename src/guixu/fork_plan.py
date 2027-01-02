@@ -2,6 +2,7 @@
 
 from .protocol import digest, raw
 
+USDT = "0xdac17f958d2ee523a2206206994597c13d831ec7"
 USDC = {
     1: "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
     10: "0x0b2c639c533813f4aa9d7837caf62653d097ff85",

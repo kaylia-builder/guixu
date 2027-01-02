@@ -53,11 +53,23 @@ final class Exercise: NSObject, WKNavigationDelegate {
           q('readBtn').click();
           if (!q('readStatus').textContent.includes('确认') || q('readBtn').disabled)
             return 'request before consent';
+          q('demoRehearsal').click();
+          return 'go';
+        case 1:
+          if (q('demoRehearsal').disabled) return 'wait';
+          if (q('statement').hidden || q('publicAddress').value || !q('conditional').hidden)
+            return 'account rehearsal: '+q('readStatus').textContent;
+          const sample=JSON.parse(q('statementBody').querySelector('pre').textContent);
+          if (sample.source!=='PUBLIC_ARCHIVE' || sample.status!=='SUCCESS'
+              || sample.sections.length!==6 || q('statementBody').querySelector('details').open
+              || sample.original.native_probe.received_wei!=='0'
+              || sample.funded.native_probe.received_wei!=='10000000000000000')
+            return 'account report';
           q('demoMode').click();
           if (q('sample').value!=='erc721' || q('publicAddress').value
               || !q('publicAddress').disabled) return 'wallet leaked to demo';
           q('readBtn').click(); return 'go';
-        case 1:
+        case 2:
           if (q('readBtn').disabled) return 'wait';
           if (q('conditional').hidden || !q('simulate').disabled || q('assume').checked)
             return 'snapshot: '+q('readStatus').textContent;
@@ -65,7 +77,7 @@ final class Exercise: NSObject, WKNavigationDelegate {
           if (q('simulate').disabled)return 'assumption';
           q('simulate').click();
           return 'go';
-        case 2:
+        case 3:
           if (q('assume').disabled)return 'wait';
           if (q('statement').hidden||!q('statementBody').innerText.includes('条件切换已模拟'))
             return 'result: '+q('simulation').innerText;
@@ -79,7 +91,7 @@ final class Exercise: NSObject, WKNavigationDelegate {
           if(!q('clearDialog').open)return 'clear dialog';
           q('clearNow').click();
           return 'go';
-        case 3:
+        case 4:
           if(!q('clearSuccess').hidden && q('statement').hidden
               && q('statementBody').innerText.length===0) return 'done';
           if(q('clearError').textContent)return 'clear: '+q('clearError').textContent;
@@ -99,7 +111,7 @@ final class Exercise: NSObject, WKNavigationDelegate {
         s.stage += 1
       case "done":
         print(
-          "PASS macOS WKWebView 390px: wallet first, consent, separate demo, EELS, report, clear, no overflow")
+          "PASS macOS WKWebView 390px: consent, account report, separate asset demo, EELS, clear, no overflow")
         exit(0)
       default: s.abort(String(describing: value))
       }

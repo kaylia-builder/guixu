@@ -22,6 +22,7 @@ _HOST = re.compile(rf"(?:{_LABEL}\.)+[a-z]{{2,63}}")
 _AUD = re.compile(r"[a-f0-9]{64}")
 _HEADERS = (
     "X-Guixu-Check",
+    "X-Guixu-Consent",
     "X-Guixu-Sample",
     "X-Guixu-Provider",
     "X-Guixu-Assets",
@@ -144,8 +145,8 @@ class Application:
         owner = member, session
         check = env.get("HTTP_X_GUIXU_CHECK")
         if method == "GET":
-            if path == "/api/outcome":
-                return app.outcome(owner, check)
+            if path in ("/api/outcome", "/api/evidence"):
+                return app.outcome(owner, check, evidence=path == "/api/evidence")
             if path == "/api/progress":
                 with app.lock:
                     stage = app.checks.get((owner, check))
@@ -157,7 +158,7 @@ class Application:
             return app.submit(owner)
         if path not in web.CHECK_PATHS:
             return 404, {}
-        if path in ("/api/account", "/api/sandbox"):
+        if path in web.LIVE_PATHS:
             if not self.settings.live:
                 return 403, {"error": "邀请测试只开放内置样本和测试账户。"}
             if env.get("HTTP_X_GUIXU_CONSENT") != "rpc":

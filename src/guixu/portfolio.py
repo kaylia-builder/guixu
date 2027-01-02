@@ -2,7 +2,9 @@
 
 import json
 import subprocess
+from contextlib import contextmanager
 from pathlib import Path
+from threading import Timer
 
 from .balances import diagnose
 from .mainnet import verified_alloc
@@ -55,6 +57,53 @@ def load_bundle(source, expected_hash):
         "caller": caller,
         "queries": queries,
     }, references
+
+
+@contextmanager
+def view_worker(python, *, timeout=120):
+    """Reuse interpreter startup for one sequential dependency search only."""
+    worker = Path(__file__).with_name("_bogota_views.py")
+    with subprocess.Popen(
+        [python, "-I", worker, "--stream"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+    ) as proc:
+
+        def evaluate(payload, *, probe=False):
+            expired = False
+
+            def stop():
+                nonlocal expired
+                expired = True
+                proc.kill()
+
+            timer = Timer(timeout, stop)
+            timer.start()
+            try:
+                proc.stdin.write(json.dumps([payload, probe]) + "\n")
+                proc.stdin.flush()
+                line = proc.stdout.readline()
+            except BrokenPipeError:
+                line = ""
+            finally:
+                timer.cancel()
+                timer.join()
+            if expired:
+                raise ValueError("Bogota view replay timed out")
+            if not line.endswith("\n"):
+                raise ValueError("Bogota view worker stopped")
+            results = json.loads(line)
+            if not isinstance(results, list) or len(results) != len(payload["queries"]):
+                raise ValueError("Bogota view count mismatch")
+            return results
+
+        try:
+            yield evaluate
+        finally:
+            # Do not keep a process or any state across assets, tasks, or proof checks.
+            proc.kill()
 
 
 def execute(payload, python, *, probe=False):

@@ -27,7 +27,11 @@ const { pathToFileURL } = require("node:url");
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("request", (r) => {
       if (!r.url().startsWith(origin + "/") || r.url().includes("?")) errors.push(r.url());
-      if (["/api/sample", "/api/outcome", "/api/clear"].includes(new URL(r.url()).pathname))
+      if (
+        ["/api/demo", "/api/sample", "/api/outcome", "/api/evidence", "/api/clear"].includes(
+          new URL(r.url()).pathname,
+        )
+      )
         assert.ok(!("x-public-address" in r.headers()));
     });
     const samples = [];
@@ -44,6 +48,9 @@ const { pathToFileURL } = require("node:url");
       assert.equal(await page.inputValue("#sample"), "");
       assert.ok(await page.isHidden("#sample"));
       assert.ok(await page.isHidden("#statement"));
+      assert.ok(await page.isHidden("#discover"));
+      assert.ok(!(await page.isChecked("#discover")));
+      await page.click("#assetMode");
       assert.ok(await page.isChecked("#discover"));
       assert.ok(!(await page.isChecked("#rpcConsent")));
       assert.match(await page.innerText("#privacy"), preview ? /本机/ : /Cloudflare/);
@@ -136,14 +143,35 @@ const { pathToFileURL } = require("node:url");
       }
       if (!preview || process.env.GUIXU_MEASURE_RPC === "1") return;
       await page.unroute("**/api/sandbox");
-      await page.click("#demoMode");
+      await page.click("#backToMigration");
       assert.equal(await page.inputValue("#publicAddress"), "");
     } else {
       assert.ok(await page.isHidden("#publicAddress"));
       assert.ok(await page.isHidden("#sample"));
       assert.match(await page.innerText("#lookup"), /暂停钱包检测/);
-      await page.click("#demoMode");
     }
+    const demo = page.waitForResponse("**/api/demo");
+    await page.click("#demoRehearsal");
+    assert.equal((await demo).status(), 202);
+    await page.reload();
+    await page.waitForSelector("#statement", { timeout: 95000 });
+    const report = JSON.parse(await page.locator("#statementBody pre").textContent());
+    assert.equal(report.source, "PUBLIC_ARCHIVE");
+    assert.equal(report.status, "SUCCESS");
+    assert.equal(report.original.native_probe.received_wei, "0");
+    assert.equal(report.funded.native_probe.received_wei, "10000000000000000");
+    assert.equal(await page.locator("#statementBody table:visible").count(), 5);
+    await page.click(".gx-technical > summary");
+    const proofDownload = page.waitForEvent("download");
+    await page.click("#fullEvidence");
+    const proof = JSON.parse(await fs.readFile(await (await proofDownload).path(), "utf8"));
+    assert.deepEqual(proof.report, report);
+    assert.equal(proof.snapshot.header.hash, report.hash);
+    assert.ok(!JSON.stringify(proof).includes("browser-fixture"));
+    console.log("PASS account demo, refresh, report and separate proof", mode);
+    samples.length = 0;
+    await page.click("#demoMode");
+    assert.ok(await page.isHidden("#statement"));
     assert.equal(await page.inputValue("#sample"), "erc721");
     for (const width of [320, 390, 768, 1440]) {
       await page.setViewportSize({ width, height: 900 });

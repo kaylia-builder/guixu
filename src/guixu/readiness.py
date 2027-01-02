@@ -5,7 +5,8 @@ import json
 import time
 from decimal import Decimal, InvalidOperation
 
-from . import migration, runtime, samples, web, web_worker
+from . import account_rehearsal, mainnet, migration, runtime, samples, sandbox, web, web_worker
+from .protocol import qty
 
 # Public exchange wallet, deliberately outside the bundled proof archives.
 LIVE_WALLET = "0xf977814e90da44bfa03b6295a0616a897441acec"
@@ -21,13 +22,15 @@ def native_ok(key, report):
     probe = report["native_probe"]
     gap = int(report["review"]["fees"]["native_probe"]["shortfallWei"])
     received = int(probe["receiver_delta_wei"])
-    if key in ("usdc", "erc1155"):
-        return probe["status"] == "INSUFFICIENT_TRANSFER_BALANCE" and received == 0 and gap > 0
+    if key in ("usdc", "erc1155") and int(report["sandboxFunding"]["added_wei"]) <= 0:
+        return False
     return probe["status"] == "SUCCESS" and received == 10**16 and gap == 0
 
 
 def evidence_ok(key, read, result):
     migration_step, rollback = result["migration"], result["rollback"]
+    funds = result["sandboxFunding"]
+    original = int(read["balanceWei"])
     if not (
         read["executionHost"] == result["executionHost"] == "INVITED_SERVER"
         and read["sandbox"]["status"] == "VERIFIED_SCOPE"
@@ -37,9 +40,12 @@ def evidence_ok(key, read, result):
             for k in ("address", "hash", "block", "mainnetRoot", "localRoot", "provider")
         )
         and result["views"] == len(read["checks"]) > 0
-        and read["balanceWei"]
-        == result["initial"]["balance_wei"]
-        == migration_step["before"]["balance_wei"]
+        and read["balanceWei"] == result["initial"]["balance_wei"]
+        and original + int(funds["added_wei"])
+        == max(original, int(funds["required_wei"]))
+        == int(funds["balance_wei"])
+        == int(migration_step["before"]["balance_wei"])
+        and rollback["before"] == migration_step["before"]
         and read["nonce"] == result["initial"]["nonce"]
         and migration_step["status"] == "SUCCESS"
         and rollback["status"] == "FRAME_GAS_LIMIT_REACHED"
@@ -50,17 +56,6 @@ def evidence_ok(key, read, result):
         and native_ok(key, result)
     ):
         return False
-    if key == "live":
-        return (
-            read["address"] == LIVE_WALLET
-            and not read.get("sample")
-            and not result.get("sample")
-            and read["source"] == result["source"] == "MAINNET"
-            and read["sourceChain"] == result["sourceChain"] == 1
-            and len(read["checks"]) == 8
-            and result["inventory"]["status"] == "SCOPED"
-            and len(result["assetResults"]) == len(result["inventory"]["verified"]) <= 6
-        )
     if not (
         result["source"] == "PUBLIC_ARCHIVE"
         and result["sample"] == key
@@ -89,19 +84,104 @@ def evidence_ok(key, read, result):
     )
 
 
-def rehearsal(app, owner, key, provider):
-    if key == "live":
-        code, read = app.check(
-            owner,
-            "/api/sandbox",
+def account_check(app, owner, key, provider):
+    live = key == "live"
+    headers = {"X-Assume-Authorization": "yes"}
+    if live:
+        headers.update(
             {
                 "X-Public-Address": LIVE_WALLET,
                 "X-Guixu-Provider": provider,
-                "X-Guixu-Assets": "extended",
-            },
+                "X-Guixu-Consent": "rpc",
+            }
+        )
+    code, data = app.check(owner, "/api/rehearsal" if live else "/api/demo", headers)
+    report = data.get("report", {})
+    if code != 200 or report.get("status") != "SUCCESS" or "raw" not in data:
+        return {"status": "FAIL", "step": "account", "code": code}
+    raw = data["raw"]
+    snapshot = raw["snapshot"]
+    expected = LIVE_WALLET if live else account_rehearsal.EXAMPLE_ADDRESS
+    height = samples.SAMPLES[account_rehearsal.EXAMPLE][0]
+    row = mainnet.verified_alloc(snapshot, None if live else samples.BLOCKS[height])[expected]
+    storage, root = sandbox.local_roots(expected, row)
+    original, funded = report["original"], report["funded"]
+    switch = original["migration"]
+    rollback = original["rollback"]
+    small, large = original["small_probe"], original["native_probe"]
+    price = qty(snapshot["header"]["baseFeePerGas"])
+    start = raw["original"]["migration"]["before"]
+    portable = json.dumps(report)
+    ok = (
+        data["executionHost"] == "INVITED_SERVER"
+        and report["schema"] == "guixu.migration.v1"
+        and report["revision"] == migration.REVISION
+        and report["source"] == ("MAINNET" if live else "PUBLIC_ARCHIVE")
+        and report["provider"] == (web.PROVIDERS[provider][0] if live else "dRPC")
+        and report["sourceChain"] == 1
+        and report["executionChain"] == 31337
+        and report["assumedAuthorization"] is True
+        and report["block"] == qty(snapshot["header"]["number"])
+        and report["hash"] == snapshot["header"]["hash"]
+        and data["address"] == snapshot["address"] == expected
+        and report["address"] == expected[:6] + "…" + expected[-4:]
+        and not any(
+            item in portable for item in (expected, "balance_wei", "accountProof", "inventory")
+        )
+        and [len(s["rows"]) for s in report["sections"]] == [6, 5, 8, 4, 6, 5]
+        and report["proof"]
+        == {
+            "accounts": 1,
+            "slots": 0,
+            "localRoot": "0x" + root.hex(),
+            "storageRoot": "0x" + storage.hex(),
+            "mainnetRoot": snapshot["header"]["stateRoot"],
+        }
+        and int(start["balance_wei"]) == qty(row["balance"])
+        and int(start["nonce"]) == qty(row["nonce"])
+        and switch["status"] == small["status"] == "SUCCESS"
+        and switch["codeBefore"] == "0xef0100"
+        and switch["codeAfter"] == "0xef0101"
+        and rollback["restored"]
+        and rollback["frames"][-1]["gasUsed"] == 1
+        and int(small["received_wei"]) == 10**13
+        and all(
+            step["gasUsed"] > 0 and int(step["fee_wei"]) == step["gasUsed"] * price
+            for step in [*original.values(), *funded.values()]
+        )
+    )
+    if live:
+        ok = ok and (
+            large["status"] == "SUCCESS"
+            and int(large["received_wei"]) == 10**16
+            and not funded
+            and int(raw["added_wei"]) == 0
         )
     else:
-        code, read = app.check(owner, "/api/sample", {"X-Guixu-Sample": key})
+        ok = ok and (
+            report["block"] == height
+            and switch["gasUsed"] == 954848
+            and large["status"] == "INSUFFICIENT_TRANSFER_BALANCE"
+            and int(large["received_wei"]) == 0
+            and funded["native_probe"]["status"] == "SUCCESS"
+            and int(funded["native_probe"]["received_wei"]) == 10**16
+            and int(raw["added_wei"]) > 0
+            and int(start["balance_wei"]) + int(raw["added_wei"])
+            == int(raw["funded"]["migration"]["before"]["balance_wei"])
+        )
+    return {
+        "status": "PASS" if ok else "FAIL",
+        "verdict": report["status"],
+        "block": report["block"],
+        "migrationGas": switch["gasUsed"],
+        "smallProbe": small["status"],
+        "largeProbe": large["status"],
+        "fundedProbe": funded.get("native_probe", {}).get("status", "NOT_RUN"),
+    }
+
+
+def rehearsal(app, owner, key):
+    code, read = app.check(owner, "/api/sample", {"X-Guixu-Sample": key})
     if code != 200:
         return {"status": "FAIL", "step": "snapshot", "code": code}
     code, result = app.check(
@@ -154,11 +234,12 @@ def exercise(key, provider):
     app = web.Service(scope="invited", evaluator=web_worker.run, live=key == "live")
     owner = ("self-check", "tab")
     try:
-        details = (
-            test_account(app, owner)
-            if key == "test-account"
-            else rehearsal(app, owner, key, provider)
-        )
+        if key == "test-account":
+            details = test_account(app, owner)
+        elif key in ("live", "demo"):
+            details = account_check(app, owner, key, provider)
+        else:
+            details = rehearsal(app, owner, key)
     finally:
         code, _ = app.clear(owner)
     details["clean"] = code == 200 and not (
@@ -171,8 +252,7 @@ def exercise(key, provider):
         details["status"] = "FAIL"
     if key == "live":
         details["provider"] = provider
-        details["readMs"] = counts["sandbox"]["elapsedMs"]
-        if not details["rpcCalls"] or counts["conditional"]["rpcCalls"]:
+        if details["rpcCalls"] < 6 or counts["rehearsal"]["rpcCalls"] != details["rpcCalls"]:
             details["status"] = "FAIL"
     return details
 
@@ -197,7 +277,7 @@ def check(*, provider=None, per_hour=None, per_thousand=None):
         report["error"] = "Check beta dependencies, pinned EELS and public fixtures"
         return report
     report["engineRevision"] = migration.REVISION
-    for key in [*samples.SAMPLES, "test-account"] + (["live"] if provider else []):
+    for key in ["demo", *samples.SAMPLES, "test-account"] + (["live"] if provider else []):
         try:
             run = exercise(key, provider)
             amount = runtime.estimate(run, **rates)

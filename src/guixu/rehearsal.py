@@ -363,6 +363,23 @@ def execute_step(header, state, plan, address, name):
     return output, step
 
 
+def rollback_control(header, start, plan, address, migration):
+    """Force the last frame to fail and compare the original code and storage."""
+    _, failed = execute_step(
+        header, start, dict(plan, migration=plan["rollback"]), address, "migration"
+    )
+    require(
+        failed["status"] == "FRAME_GAS_LIMIT_REACHED"
+        and failed["frames"] == ["0x1"] * 4 + ["0x0"]
+        and failed["before"] == migration["before"]
+        and qty(failed["receipt"]["frameReceipts"][4]["gasUsed"]) == 1
+        and failed["before"]["storage"] == failed["after"]["storage"]
+        and failed["before"]["code"] == failed["after"]["code"],
+        "rollback not confirmed",
+    )
+    return failed
+
+
 def rehearse(bundle, step1, out, *, assume_old_key_authorized):
     require(assume_old_key_authorized is True, "explicit authorization assumption required")
     require(not out.exists(), "choose a new output directory")

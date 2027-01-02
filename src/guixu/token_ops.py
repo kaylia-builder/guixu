@@ -1,6 +1,6 @@
 """Local token operations. No transaction input or call data is accepted from the browser."""
 
-from . import assets, discovery, portfolio, sandbox
+from . import assets, discovery, funding, portfolio, sandbox
 from .assets import RECEIVER
 from .discovery import ALL, APPROVAL, SINGLE, TRANSFER, ZERO, address
 from .mainnet import word
@@ -102,16 +102,15 @@ def action(unit, owner, name):
     return query(contract, "transferFrom(address,address,uint256)", owner, RECEIVER, n)
 
 
-def execute(h, state, caller, queries, *, probe=False):
+def execute(h, state, caller, queries, *, probe=False, worker=None):
     require(caller and caller != RECEIVER and RECEIVER not in state, "invalid local recipient")
     # EELS sees a fresh local EOA when a token checks the receiver's code. Its
     # token balances still come from the token contract's proven storage.
     alloc = state | {RECEIVER: {"balance": "0x0", "nonce": "0x0", "storage": {}, "code": "0x"}}
-    return portfolio.execute(
-        {"header": h, "caller": caller, "alloc": alloc, "queries": queries},
-        sandbox.engine_path().with_name("python"),
-        probe=probe,
-    )
+    payload = {"header": h, "caller": caller, "alloc": alloc, "queries": queries}
+    if worker is not None:
+        return worker(payload, probe=probe)
+    return portfolio.execute(payload, sandbox.engine_path().with_name("python"), probe=probe)
 
 
 def decode(key, value):
@@ -125,10 +124,10 @@ def decode(key, value):
     return str(number)
 
 
-def read(h, state, owner, unit):
+def read(h, state, owner, unit, *, worker=None):
     qs = views(unit, owner)
     require(qs, "empty balance check")
-    results = execute(h, state, owner, list(qs.values()))
+    results = execute(h, state, owner, list(qs.values()), worker=worker)
     values = {}
     for key, r in zip(qs, results, strict=True):
         require(not r["error"], "unproven asset view")
@@ -316,6 +315,11 @@ def message(h, state, owner, unit, name, *, before=None):
 
 def hydrate(url, h, original, owner, unit):
     """Trace dependencies on a disposable copy. Never admit them without a fresh proof."""
+    with portfolio.view_worker(sandbox.engine_path().with_name("python")) as worker:
+        return _hydrate(url, h, original, owner, unit, worker)
+
+
+def _hydrate(url, h, original, owner, unit, worker):
     from . import fork
 
     tag = {"blockHash": h["hash"], "requireCanonical": True}
@@ -327,10 +331,22 @@ def hydrate(url, h, original, owner, unit):
         calls.append(action(unit, owner, "revoke"))
     remaining = 48
     for _ in range(30):
-        results = execute(h, state, owner, reads + calls, probe=True)
+        # A zero balance may short-circuit transfer() before it reads all
+        # dependencies. Trace the funded path too, but only freeze real slots.
+        trial = state
+        if unit["standard"] == "ERC-20":
+            trial = funding.token_copy(state, unit["contract"], owner)
+        results = execute(h, state, owner, reads + calls, probe=True, worker=worker)
+        if trial is not state:
+            results += execute(h, trial, owner, calls, probe=True, worker=worker)
         if unit["operator"] and movable:
             results += execute(
-                h, state, unit["operator"], [action(unit, owner, "use")], probe=True
+                h,
+                trial,
+                unit["operator"],
+                [action(unit, owner, "use")],
+                probe=True,
+                worker=worker,
             )
         missing = set()
         for r in results:
@@ -342,7 +358,7 @@ def hydrate(url, h, original, owner, unit):
                 missing.update((who, k) for k in writes if k not in state[who]["storage"])
         if not missing:
             # The same static calls must be rechecked after proof verification.
-            read(h, state, owner, unit)
+            read(h, state, owner, unit, worker=worker)
             return state
         remaining -= len(missing)
         require(remaining >= 0 and len(state) - len(original) < 6, "asset dependency limit")

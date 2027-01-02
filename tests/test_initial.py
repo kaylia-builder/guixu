@@ -164,7 +164,7 @@ def test_frozen_rehearsal(chain, monkeypatch):
     assert result["rollback"]["status"] == "FRAME_GAS_LIMIT_REACHED"
     assert result["migration"]["before"]["nonce"] == 8
     assert result["small_probe"]["status"] == "SUCCESS"
-    assert result["native_probe"]["status"] == "INSUFFICIENT_TRANSFER_BALANCE"
+    assert result["native_probe"]["status"] == "SUCCESS"
     assert result["views"] == 2
     assert result["assets"]["WETH"]["status"] == "UNKNOWN"
     assert result["rollback"]["frames"] == ["0x1"] * 4 + ["0x0"]
@@ -197,12 +197,19 @@ def test_funding_scenarios(chain):
     result = conditional.run(saved[0])
     amount = int(chain[0][ADDRESS]["balance"], 16)
     assert result["initial"]["balance_wei"] == amount
-    if amount == 10**18:
-        assert result["native_probe"]["receiver_delta_wei"] == 10**16
-        assert result["small_probe"]["receiver_delta_wei"] == 10**13
-    else:
-        assert result["migration"]["status"] in ("REJECTED", "INSUFFICIENT_GAS_FUNDS")
-        assert result["small_probe"]["status"] == "NOT_RUN"
+    funds = result["sandboxFunding"]
+    assert int(saved[0]["alloc"][ADDRESS]["balance"], 16) == amount
+    assert result["migration"]["status"] == "SUCCESS"
+    assert result["rollback"]["before"] == result["migration"]["before"]
+    assert funds["added_wei"] == max(0, funds["required_wei"] - amount)
+    assert bool(funds["added_wei"]) == (amount != 10**18)
+    assert funds["balance_wei"] == amount + funds["added_wei"]
+    assert result["migration"]["before"]["balance_wei"] == funds["balance_wei"]
+    assert result["native_probe"]["receiver_delta_wei"] == 10**16
+    assert result["small_probe"]["receiver_delta_wei"] == 10**13
+    assert not result["review"]["overview"]["failures"]
+    assert result["review"]["fees"]["native_probe"]["shortfallWei"] == "0"
+    assert result["review"]["overview"]["balanceEth"] == web.reports.eth(amount)
 
 
 def test_compare_branches(chain):
@@ -383,25 +390,22 @@ def test_proof_plan_reports_progress_without_crossing_accounts(chain):
 
 
 @pytest.mark.parametrize("chain", [{"balance": 125_000_000_000_000}], indirect=True)
-def test_limited_balance_uses_a_one_wei_probe_without_funding(chain):
-    """The gas reserve fits, but there isn't room for the standard small transfer."""
+def test_limited_balance_runs_both_full_probes_from_one_sandbox(chain):
     from guixu import conditional
 
     saved = []
     assert web.read_account(ADDRESS, build=True, save=saved.append)[0] == 200
     result = conditional.run(saved[0])
     assert result["initial"]["balance_wei"] == 125_000_000_000_000
-    assert result["small_probe"]["status"] == "INSUFFICIENT_AFTER_GAS_RESERVATION"
-    assert result["small_probe"]["receiver_delta_wei"] == 0
-    assert result.get("minimum_probe", {}).get("status") == "SUCCESS"
-    minimum = result["minimum_probe"]
-    assert minimum["before"] == result["small_probe"]["before"] == result["migration"]["after"]
-    assert minimum["receiver_delta_wei"] == 1
-    assert (
-        minimum["before"]["balance_wei"] - minimum["after"]["balance_wei"]
-        == 1 + minimum["fee_wei"]
-    )
-    assert result["review"]["fees"]["minimum_probe"]["principalWei"] == "1"
+    assert "minimum_probe" not in result
+    for key, amount in [("small_probe", 10**13), ("native_probe", 10**16)]:
+        probe = result[key]
+        assert probe["status"] == "SUCCESS"
+        assert probe["before"] == result["migration"]["after"]
+        assert probe["receiver_delta_wei"] == amount
+        assert probe["before"]["balance_wei"] - probe["after"]["balance_wei"] == (
+            amount + probe["fee_wei"]
+        )
     assert result["proofStats"]["requests"] == 3
 
 
@@ -436,3 +440,16 @@ def test_two_distinct_transient_errors_without_retrying_one_twice(chain, monkeyp
         chain[1][0]["to"],
     ]
     assert len(seen) == 5
+
+
+def test_profile_retained_in_frozen_snapshot_and_review(chain):
+    saved = []
+    code, report = web.read_account(ADDRESS, build=True, save=saved.append)
+    assert code == 200 and "readProfile" in report
+    profile = report["readProfile"]
+    assert profile == saved[0]["readProfile"]
+    assert list(profile["stages"]) == ["account", "hydrate", "proofs", "replay"]
+    times = {k: v["elapsedMs"] for k, v in profile["stages"].items() if k != "account"}
+    assert times[profile["slowestStage"]] == max(times.values()) > 0
+    assert "只读耗时" in str(report["review"]["groups"]["快照与证明"])
+    assert all(not row["failed"] for row in profile["stages"].values())

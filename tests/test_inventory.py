@@ -131,3 +131,51 @@ def test_invalid_scope_rejected_before_network(monkeypatch):
             {"X-Public-Address": "0x" + "23" * 20, "X-Guixu-Assets": "unlimited"},
         )
         assert status == 400 and "范围" in response["error"]
+
+
+def test_confirmed_calls_reused_only_inside_this_snapshot(transport, monkeypatch):
+    owner, unit, _, _, _ = transport
+    receiver = token_ops.views(unit, owner)["receiver"]
+    hits = []
+    rpc = fork.rpc
+
+    def counting(url, method, *args):
+        if (
+            method == "eth_call"
+            and args[0]["to"] == receiver["to"]
+            and args[0]["data"] == receiver["data"]
+        ):
+            hits.append(args)
+        return rpc(url, method, *args)
+
+    monkeypatch.setattr(fork, "rpc", counting)
+    for i in (1, 2):
+        saved = []
+        status, report = web.read_account(
+            owner, build=True, discover=True, provider="drpc", save=saved.append
+        )
+        assert status == 200
+        assert len(hits) == i  # the confirmed receiver call covers the identical plan entry
+        assert saved[0]["values"] == [word("0")]
+        assert report["checks"][0]["value"] == "0"
+        assert report["readProfile"]["stages"]["replay"]["reusedCalls"] == 1
+
+
+def test_duplicate_confirmations_share_execution_but_not_verdict(monkeypatch):
+    from guixu import inventory
+
+    owner = "0x" + "12" * 20
+    unit = token_ops.asset("ERC-20", "0x" + "34" * 20)
+    entry = {"item": unit, "before": {"sender": "1", "receiver": "0"}}
+    calls = []
+
+    def execute(header, state, caller, queries):
+        calls.append(queries)
+        return [{"value": word(str(v)), "error": None} for v in (1, 0)]
+
+    monkeypatch.setattr(token_ops, "execute", execute)
+    inventory.confirm({}, {}, owner, {"verified": [entry, entry]})
+    assert len(calls) == 1 and len(calls[0]) == 2
+    wrong = dict(entry, before=dict(entry["before"], sender="2"))
+    with pytest.raises(ValueError, match="asset"):
+        inventory.confirm({}, {}, owner, {"verified": [entry, wrong]})

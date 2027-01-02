@@ -152,8 +152,7 @@ def run(state, header, caller, query, *, probe=False):
     }
 
 
-def main():
-    data = json.load(sys.stdin)
+def evaluate(data, probe):
     state = ProvenState(data["alloc"])
     results = []
     for query in data["queries"]:
@@ -164,14 +163,24 @@ def main():
                     data["header"],
                     data["caller"],
                     query,
-                    probe=sys.argv[1:] == ["--probe"],
+                    probe=probe,
                 )
             )
         except MissingRead as exc:
             results.append({"error": str(exc), "value": None, "missing": exc.request})
         except (KeyError, ValueError) as exc:
             results.append({"error": str(exc), "value": None})
-    json.dump(results, sys.stdout)
+    return results
+
+
+def main():
+    if sys.argv[1:] == ["--stream"]:
+        # Only the interpreter is shared. Every pass has a fresh ProvenState.
+        for line in sys.stdin:
+            data, probe = json.loads(line)
+            print(json.dumps(evaluate(data, probe)), flush=True)
+    else:
+        json.dump(evaluate(json.load(sys.stdin), sys.argv[1:] == ["--probe"]), sys.stdout)
 
 
 if __name__ == "__main__":

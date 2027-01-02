@@ -115,7 +115,7 @@ def normalized(record, checks):
             "permission": "allowance",
             "operator": assets.PERMIT2,
         }
-        before = dict(baseline.get("direct", {}).get("before", {}))
+        before = dict(baseline.get("snapshot", baseline.get("direct", {}).get("before", {})))
         for k, label in [
             ("sender", symbol),
             ("approval", symbol + " Permit2"),
@@ -142,10 +142,15 @@ def normalized(record, checks):
         )
     for index, row in enumerate(verified):
         result = results[index] if index < len(results) else {}
+        expected = row["before"]
+        if row["item"]["contract"] in record.get("sandboxFunding", {}).get("tokens", {}):
+            if expected["sender"] != "0" or row["item"]["standard"] != "ERC-20":
+                raise ValueError("unexpected sandbox balance")
+            expected = dict(expected, sender="1")
         if result and (
             result["item"] != row["item"]
-            or result["before"] != row["before"]
-            or result["afterMigration"] != row["before"]
+            or result["before"] != expected
+            or result["afterMigration"] != expected
         ):
             raise ValueError("asset result differs from its verified snapshot")
         yield (
@@ -305,12 +310,14 @@ def render_assets(record, checks, add, fee, risk):
                 + " 是否仍需使用。沙盒撤销不会更新链上授权。",
                 "已验证",
             )
+        if contract in record.get("sandboxFunding", {}).get("tokens", {}):
+            add(group, "沙盒注入", "条件模拟", "+1 最小单位")
         if switched:
             add(
                 group,
                 "条件切换后",
                 "条件模拟",
-                "所列余额和权限与起点一致，各项操作从独立副本执行。",
+                "余额和权限与沙盒起点一致。",
             )
         if "direct" not in ops:
             add(

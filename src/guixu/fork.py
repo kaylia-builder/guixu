@@ -11,7 +11,7 @@ from contextvars import copy_context
 from .balances import is_balance_call
 from .fork_plan import default_plan
 from .mainnet import HEADER, CallReverted, rpc, verified_alloc, verify_header
-from .portfolio import compare_view, execute, read, replay
+from .portfolio import compare_view, read, replay, view_worker
 from .protocol import qty, raw
 
 
@@ -131,9 +131,14 @@ def delegation(url, local, code, tag):
 
 def hydrate(local, payload, python, *, tag="latest"):
     """Run until no dependency is missing. Each pass restarts all calls from scratch."""
+    with view_worker(python) as evaluate:
+        return _hydrate(local, payload, tag, evaluate)
+
+
+def _hydrate(local, payload, tag, evaluate):
     alloc = payload["alloc"]
     for turn in range(32):
-        results = execute(payload, python)
+        results = evaluate(payload)
         missing = sorted(
             {
                 (r["missing"]["address"], r["missing"].get("slot", ""))

@@ -45,7 +45,7 @@ def exercise(live, *, measure=False):
         if env.get("HTTP_HOST") != address or env.get("HTTP_ORIGIN", origin) != origin:
             start("403 Forbidden", [])
             return [b""]
-        if env.get("PATH_INFO") in ("/api/account", "/api/sandbox") and not (
+        if env.get("PATH_INFO") in ("/api/account", "/api/sandbox", "/api/rehearsal") and not (
             measure
             and env.get("HTTP_X_PUBLIC_ADDRESS") == "0x95222290dd7278aa3ddd389cc1e1d165cc4bafe5"
             and env.get("HTTP_X_GUIXU_PROVIDER") == "drpc"

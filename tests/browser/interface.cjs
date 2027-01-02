@@ -18,7 +18,9 @@ const path = require("node:path");
     });
     await page.goto(origin);
     assert.ok(await page.isHidden("#pilotNotice"));
-    assert.ok(await page.isHidden("#rpcConsent"));
+    assert.ok(await page.isVisible("#rpcConsent"));
+    assert.ok(!(await page.isChecked("#rpcConsent")));
+    assert.ok(await page.isHidden("#discover"));
     assert.match(await page.innerText("#privacy"), /dRPC/);
     await page.selectOption("#provider", "publicnode");
     assert.match(await page.innerText("#privacy"), /PublicNode/);
@@ -102,8 +104,10 @@ const path = require("node:path");
       timeout: 90000,
     });
     assert.match(await page.innerText("#statementBody"), /48177.066302 USDC/);
-    assert.match(await page.innerText("#statementBody"), /试转 0.01 ETH未通过/);
-    assert.match(await page.innerText("#statementBody"), /还差.*wei/);
+    assert.match(await page.innerText(".gx-metrics"), /沙盒注入/);
+    const probe = page.locator(".gx-branch").filter({ hasText: "试转 0.01 ETH" });
+    assert.equal(await probe.locator(".gx-state").innerText(), "试转到账");
+    assert.doesNotMatch(await page.innerText("#statementBody"), /含失败项|还差.*wei/);
     const grant = page.locator(".gx-attention .gx-row").filter({ hasText: "USDC 有效授权" });
     assert.equal(await grant.locator(".gx-state").innerText(), "已验证");
     await snapshot("result");
@@ -128,7 +132,7 @@ const path = require("node:path");
     assert.ok(await page.isHidden("#statement"));
     assert.deepEqual(errors, []);
     console.log(
-      "PASS modes, form, failure detail, archive, viewports",
+      "PASS modes, form, funded transfer, archive, viewports",
       sizes.map((s) => s[0]),
     );
   } finally {

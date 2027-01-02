@@ -17,7 +17,17 @@ from pathlib import Path
 
 from trie.constants import BLANK_NODE_HASH
 
-from . import conditional, initial, mainnet, migration, reports, runtime, samples, statement
+from . import (
+    account_rehearsal,
+    conditional,
+    initial,
+    mainnet,
+    migration,
+    reports,
+    runtime,
+    samples,
+    statement,
+)
 
 CSP = (
     "default-src 'self'; object-src 'none'; frame-ancestors 'none'; "
@@ -29,6 +39,7 @@ ASSETS = {
     "/app.js": ("app.js", "text/javascript"),
     "/app.css": ("app.css", "text/css"),
     "/report.js": ("report.js", "text/javascript"),
+    "/migration.js": ("migration.js", "text/javascript"),
     "/orbit.js": ("orbit.js", "text/javascript"),
 }
 ROUTE = re.compile(r"/api/jobs/([a-f0-9]{32})(?:/(report.html|migration.json))?")
@@ -57,7 +68,7 @@ def local_executor():
 def account_record(address, row, header, provider_name, extra):
     code = row["code"]
     kind = "普通账户候选" if code == "0x" else "合约账户"
-    if len(code) == 48 and code.startswith("0xef0100"):
+    if mainnet.is_delegation(code):
         kind = "委托账户"
     amount = int(row["balance"], 16)
     result = {
@@ -155,16 +166,18 @@ def read_account(
         return 503, {"error": SETUP}
     if not READS.acquire(blocking=False):
         return 429, {"error": "主网查询繁忙，请稍后重试。"}
+    profile = runtime.ReadProfile()
     try:
-        stage = "主网账户读取"
-        proofs = initial.ProofReader(progress)
-        proofs.progress("正在固定主网区块，获取账户证明")
-        snapshot = mainnet.capture(
-            url, address, "finalized", [], None, partial(proofs, mainnet.rpc)
-        )
-        stage = "账户证明核验"
-        row = mainnet.verified_alloc(snapshot)[address.lower()]
-        header = snapshot["header"]
+        with profile.stage("account"):
+            stage = "主网账户读取"
+            proofs = initial.ProofReader(progress)
+            proofs.progress("正在固定主网区块，获取账户证明")
+            snapshot = mainnet.capture(
+                url, address, "finalized", [], None, partial(proofs, mainnet.rpc)
+            )
+            stage = "账户证明核验"
+            row = mainnet.verified_alloc(snapshot)[address.lower()]
+            header = snapshot["header"]
         extra = {"source": "MAINNET", "sourceChain": 1}
         if build:
             if progress:
@@ -191,16 +204,22 @@ def read_account(
                         row,
                         secured if save else None,
                         proofs=proofs,
+                        profile=profile,
                         discover=discover,
                     )
                 except (initial.Incomplete, mainnet.RPCFailure) as exc:
                     if row["code"] == "0x":
                         raise
                     extra["accountOnly"] = "未能完成合约只读核验。" + initial.reason(exc)
+            extra["readProfile"] = profile.summary()
             if "accountOnly" in extra:
                 extra.update(storageRoot=storage_root, proofScope={address.lower(): []})
 
         return account_record(address, row, header, provider_name, extra)
+    except runtime.Limit as exc:
+        if not build:
+            raise
+        return exc.code, {"error": str(exc), "readProfile": profile.summary()}
     except (
         ValueError,
         KeyError,
@@ -210,26 +229,66 @@ def read_account(
         OSError,
         OverflowError,
     ) as exc:
+        extra = {"readProfile": profile.summary()} if build else {}
         if str(exc).startswith("account absent"):
-            return 404, {"error": "该区块未找到此账户，无法判断迁移条件。"}
-        return 502, {"error": stage + "失败 · " + initial.reason(exc)}
+            return 404, {"error": "该区块未找到此账户，无法判断迁移条件。", **extra}
+        return 502, {"error": stage + "失败 · " + initial.reason(exc), **extra}
     finally:
         READS.release()
 
 
 SNAPSHOT_TTL = 600
 RESULT_TTL = 60
+REPORT_TTL = 300
 MAX_SNAPSHOTS = 16
 MAX_SNAPSHOT_BYTES = 4 * 1024 * 1024
 MAX_RESULT_BYTES = 2 * 1024 * 1024
 MAX_OUTCOMES = 16
 SNAPSHOTS_FULL = "快照暂存区已满，请稍后重试。"
-CHECK_PATHS = ("/api/account", "/api/sandbox", "/api/conditional", "/api/sample")
+LIVE_PATHS = ("/api/account", "/api/sandbox", "/api/rehearsal")
+REPORT_PATHS = ("/api/rehearsal", "/api/demo")
+CHECK_PATHS = (*LIVE_PATHS, "/api/conditional", "/api/sample", "/api/demo")
+
+
+def report_error(path, headers):
+    if headers.get("X-Assume-Authorization") != "yes":
+        return "请先确认旧密钥授权仅为沙盒假设。"
+    if "X-Guixu-Sample" in headers or "X-Guixu-Assets" in headers:
+        return "账户预演不接受资产或样本参数。"
+    if path == "/api/demo":
+        if "X-Public-Address" in headers or "X-Guixu-Provider" in headers:
+            return "离线样例无需提交地址或节点。"
+    elif headers.get("X-Guixu-Consent") != "rpc":
+        return "请先确认本次查询的数据去向。"
+    elif not re.fullmatch("0x[0-9a-fA-F]{40}", headers.get("X-Public-Address", "")):
+        return "请输入以 0x 开头的 42 位公开地址。"
+    elif headers.get("X-Guixu-Provider") not in PROVIDERS:
+        return "请选择支持的主网节点。"
+    return None
+
+
+def report_target(path, headers):
+    if path == "/api/demo":
+        return account_rehearsal.EXAMPLE_ADDRESS, "dRPC", None
+    return headers["X-Public-Address"], *PROVIDERS[headers["X-Guixu-Provider"]]
 
 
 def evaluate(path, headers, progress, frozen=None):
     """Evaluate a named operation without storing its output or any browser credentials."""
     saved = []
+    if path in REPORT_PATHS:
+        if error := report_error(path, headers):
+            return 400, {"error": error}, None
+        address, provider, url = report_target(path, headers)
+        if not READS.acquire(blocking=False):
+            return 429, {"error": "当前任务已满，请稍后重试。"}, None
+        try:
+            data = account_rehearsal.run(
+                address, provider, url, progress or (lambda _: None), ready=local_executor()
+            )
+            return 200, data, None
+        finally:
+            READS.release()
     if path == "/api/conditional":
         if frozen is None:
             return 404, {"error": "快照已失效，请重新核对。"}, None
@@ -311,6 +370,7 @@ class Service:
                 "ttl": self.ttl,
                 "snapshotTtl": SNAPSHOT_TTL,
                 "resultTtl": RESULT_TTL,
+                "reportTtl": REPORT_TTL,
                 "live": self.live,
                 "scope": self.scope,
             }
@@ -338,11 +398,13 @@ class Service:
         if path not in CHECK_PATHS:
             return 404, {}
         if (path == "/api/sample" and "X-Public-Address" in headers) or (
-            path in ("/api/account", "/api/sandbox") and "X-Guixu-Sample" in headers
+            path in LIVE_PATHS and "X-Guixu-Sample" in headers
         ):
             return 400, {"error": "请分开提交钱包地址和离线示例。"}
-        if not self.live and path in ("/api/account", "/api/sandbox"):
+        if not self.live and path in LIVE_PATHS:
             return 403, {"error": "本次邀请测试只开放内置样本和测试账户。"}
+        if path in REPORT_PATHS and (error := report_error(path, headers)):
+            return 400, {"error": error}
         check_id = headers.get("X-Guixu-Check")
         if (background or check_id is not None) and not re.fullmatch(
             "[a-f0-9]{32}", check_id or ""
@@ -354,7 +416,19 @@ class Service:
             self.expire()
             if key in self.checks or key in self.outcomes:
                 return 409, {"error": "本次核验已提交，请查看进度。"}
-            if background and len(self.outcomes) + len(self.checks) >= MAX_OUTCOMES:
+            previous = (
+                [
+                    k
+                    for k, (_, (_, body)) in self.outcomes.items()
+                    if k[0] == owner and "report" in body
+                ]
+                if background and path in REPORT_PATHS
+                else []
+            )
+            if (
+                background
+                and len(self.outcomes) + len(self.checks) - len(previous) >= MAX_OUTCOMES
+            ):
                 self.stats.finish(op, 429)
                 return 429, {"error": "结果暂存区已满，请稍后重试。"}
             if (
@@ -366,6 +440,8 @@ class Service:
                 return 429, {"error": SNAPSHOTS_FULL}
             if rejected := self.admit(owner, op):
                 return rejected
+            for old in previous:
+                del self.outcomes[old]
             self.checks[key] = "正在准备"
         if not background:
             return self._perform(key, path, headers, False)
@@ -396,9 +472,9 @@ class Service:
                     saved = None
                 else:
                     code, data, saved = self.evaluate(path, headers, progress)
-                meter.remaining()
-                if self.pilot and code == 200:
-                    data["executionHost"] = self.execution_host
+                # Keep the finished stages when the reader already reported a timeout.
+                if code != 504:
+                    meter.remaining()
                 if self.scope == "invited" and code == 503 and data.get("error") == SETUP:
                     data = {"error": "测试服务器的执行器不可用，请稍后重试。"}
                 if len(json.dumps(data).encode()) > MAX_RESULT_BYTES:
@@ -410,21 +486,39 @@ class Service:
         except Exception:
             code, data = 500, {"error": "本次核验未完成，请稍后重试。"}
         finally:
+            measured = code
+            if path in REPORT_PATHS and (code == 422 or code >= 500):
+                # An accepted task may have died before delivering evidence.
+                # Present an unknown verdict, but keep the real error in counters.
+                data = account_rehearsal.interrupted(*report_target(path, headers), code)
+                code = 200
+            if self.pilot and code == 200:
+                data["executionHost"] = self.execution_host
             with self.lock:
                 self.checks.pop(key, None)
                 if background:
-                    self.outcomes[key] = (time.monotonic() + RESULT_TTL, (code, data))
-            self.stats.finish(op, code, meter.usage())
+                    ttl = REPORT_TTL if path in REPORT_PATHS and code == 200 else RESULT_TTL
+                    self.outcomes[key] = (time.monotonic() + ttl, (code, data))
+            self.stats.finish(op, measured, meter.usage())
         return code, data
 
-    def outcome(self, owner, check_id):
+    def outcome(self, owner, check_id, *, evidence=False):
         key = (owner, check_id)
         with self.lock:
             self.expire()
-            if key in self.checks:
+            if key in self.checks and not evidence:
                 return 202, {"stage": self.checks[key]}
             if key in self.outcomes:
-                return self.outcomes[key][1]
+                code, data = self.outcomes[key][1]
+                if evidence:
+                    if code == 200 and "raw" in data:
+                        return 200, {"report": data["report"], **data["raw"]}
+                    return 404, {"error": "没有可导出的完整证据。"}
+                if "report" in data:
+                    return code, {k: v for k, v in data.items() if k != "raw"} | {
+                        "hasEvidence": "raw" in data
+                    }
+                return code, data
             return 404, {"error": "未找到结果或已过期，请重新核对。"}
 
     def clear(self, owner):
@@ -670,8 +764,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403, {})
         if self.command == "GET" and self.path == "/api/metrics":
             return self.reply(200, app.stats.snapshot())
-        if self.command == "GET" and app.pilot and self.path == "/api/outcome":
-            return self.reply(*app.outcome(owner, self.headers.get("X-Guixu-Check")))
+        if self.command == "GET" and self.path in ("/api/outcome", "/api/evidence"):
+            return self.reply(
+                *app.outcome(
+                    owner,
+                    self.headers.get("X-Guixu-Check"),
+                    evidence=self.path == "/api/evidence",
+                )
+            )
         if self.command == "GET" and self.path == "/api/progress":
             with app.lock:
                 stage = app.checks.get((owner, self.headers.get("X-Guixu-Check")))
@@ -686,12 +786,17 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply(*app.clear(owner))
                 if (
                     app.pilot
-                    and self.path in ("/api/account", "/api/sandbox")
+                    and self.path in LIVE_PATHS
                     and self.headers.get("X-Guixu-Consent") != "rpc"
                 ):
                     return self.reply(400, {"error": "请先确认本次查询的数据去向。"})
                 return self.reply(
-                    *app.check(owner, self.path, self.headers, background=app.pilot)
+                    *app.check(
+                        owner,
+                        self.path,
+                        self.headers,
+                        background=app.pilot or self.path in REPORT_PATHS,
+                    )
                 )
             if (
                 self.path != "/api/jobs"
