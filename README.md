@@ -1,5 +1,12 @@
 # GUIXU · 归墟
 
+**[Try the public examples · 体验 8 个公开案例](https://kaylia-builder.github.io/guixu/beta/)**
+
+The hosted example viewer uses precomputed EELS results from public historical proofs.
+Compare a snapshot with its conditional rehearsal, share a case link, or download HTML
+and JSON. No personal wallet input, wallet connection or transaction is needed.
+For a fresh rehearsal of a public address, run the local app below.
+
 ## Local web rehearsal
 
 **[中文上手与验收指南](P1.zh.md)** · [Open the local app](http://127.0.0.1:8765/) · [P1.7 邀请版预览与自检](P1.7.zh.md)
