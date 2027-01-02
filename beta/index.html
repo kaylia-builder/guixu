@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#083b31">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>归墟 GUIXU · 迁移预演体验版</title>
+  <meta name="description" content="从 8 个公开案例中选择一个，查看以太坊账户更换抗量子密钥后的试转、资产与授权。无需连接钱包。">
+  <meta property="og:image" content="https://kaylia-builder.github.io/guixu/share.jpg">
+  <link rel="icon" href="../assets/guixu.svg">
+  <link rel="stylesheet" href="reports.css" id="reportStyles">
+  <link rel="stylesheet" href="beta.css">
+  <script defer src="../assets/orbit.js"></script>
+  <script defer src="migration.js"></script>
+  <script defer src="report.js"></script>
+  <script defer src="beta.js"></script>
+</head>
+<body>
+  <header>
+    <nav aria-label="归墟">
+      <a class="brand" href="../"><img src="../assets/guixu.svg" width="36" height="36" alt="">归墟 <span>GUIXU</span></a>
+      <a href="#feedback">测试反馈</a>
+      <a href="https://github.com/kaylia-builder/guixu">GitHub ↗</a>
+    </nav>
+  </header>
+  <main>
+    <section class="hero" aria-labelledby="title">
+      <canvas id="orbit" aria-hidden="true"></canvas>
+      <div>
+        <small>ETHEREUM　/　公开样本体验版</small>
+        <h1 id="title">抗量子迁移预演</h1>
+        <p>换一把密钥，原地址还能转账吗？选择一个历史案例，查看归墟在沙盒里实际执行的结果。</p>
+      </div>
+    </section>
+    <section class="controls" aria-label="选择公开样本">
+      <label for="sample">选择案例</label>
+      <select id="sample">
+        <option value="account">账户迁移 · 两档 ETH 试转</option>
+        <optgroup label="资产和授权">
+          <option value="core">ETH 和 WETH · 8 项查询</option>
+          <option value="usdc">USDC · 有限额度</option>
+          <option value="weth-limited">WETH · 有限额度</option>
+          <option value="weth-unlimited">WETH · 无限额度</option>
+          <option value="erc721">ERC-721 #1123 · 单枚授权</option>
+          <option value="erc1155">ERC-1155 #590 · 全系列授权</option>
+          <option value="bayc">BAYC #518 · 全系列授权</option>
+        </optgroup>
+      </select>
+      <div class="phase" id="phases" role="group" aria-label="对比报告" hidden>
+        <button id="read" aria-pressed="false">只读快照</button>
+        <button id="result" aria-pressed="true">迁移预演</button>
+      </div>
+      <button id="share">复制案例链接</button>
+      <p id="scope">本页展示预先生成的历史结果，不接收钱包地址，不发起交易。想测试自己的地址？<a href="https://github.com/kaylia-builder/guixu/blob/main/P1.zh.md">查看本机运行指南</a></p>
+    </section>
+    <div id="message" role="status" aria-live="polite"></div>
+    <noscript>请开启 JavaScript 以切换案例，或<a href="../report.html">直接查看账户报告</a>。</noscript>
+    <div id="error" hidden>未能加载这份报告，请检查网络。<button id="retry">重新加载</button></div>
+    <section id="output" aria-label="案例报告" hidden>
+      <div class="tools">
+        <h2 id="caption">案例报告</h2>
+        <button id="html">下载 HTML</button>
+        <button id="json">下载 JSON</button>
+      </div>
+      <article class="gx-report" id="record"></article>
+    </section>
+    <section id="feedback">
+      <h2>把体验反馈给邀请你的人</h2>
+      <p>哪一步让你犹豫了？你可以复制下面的模板，填好后私发给对方。请勿附上个人地址、私钥或钱包截图。</p>
+      <textarea id="template" rows="4" aria-label="反馈模板" readonly></textarea>
+      <button id="copyFeedback">复制反馈模板</button>
+      <span id="copied" role="status"></span>
+    </section>
+  </main>
+  <footer>归墟 GUIXU　·　实验结论仅适用于所示状态。请勿依据预演结果充值、转账或签名。</footer>
+</body>
+</html>

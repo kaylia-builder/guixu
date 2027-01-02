@@ -1,0 +1,96 @@
+:root {
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: #113b31;
+  background: #f5f8f7;
+  --green: #07694f;
+  --line: #d9e6e1;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body, h1, h2, p { margin: 0; }
+main, nav, footer { width: min(1000px, 92%); margin: auto; }
+header { border-bottom: 1px solid var(--line); background: white; }
+nav, .brand, .tools, .controls, .phase { display: flex; align-items: center; }
+nav { min-height: 70px; gap: 26px; }
+a { color: var(--green); text-underline-offset: 4px; }
+nav a { text-decoration: none; }
+nav a:hover { text-decoration: underline; }
+.brand { margin-right: auto; gap: 8px; font-weight: 650; font-size: 22px; color: #12362c; }
+.brand span { font-size: 13px; letter-spacing: .12em; }
+.hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 76% 64%, #105646, #073e34 40%, #062e29 95%);
+  color: white;
+  margin: 24px 0 18px;
+  padding: 38px 5%;
+  border-radius: 20px;
+}
+#orbit { position: absolute; inset: 0 0 0 auto; width: 44%; height: 100%; z-index: -1; mask-image: linear-gradient(90deg, transparent, black 16%); }
+.hero div { width: 56%; }
+.hero small { font-weight: 550; color: #a8efd6; letter-spacing: .1em; }
+.hero h1 { font-size: clamp(30px, 4.3vw, 46px); line-height: 1.28; margin: 12px 0; }
+.hero p { color: #ddf4ec; font-size: 16px; max-width: 28em; }
+.controls, #feedback { padding: 20px 24px; background: white; border: 1px solid var(--line); border-radius: 16px; }
+.controls, .tools { gap: 12px; flex-wrap: wrap; }
+.controls label { font-weight: 650; }
+button, select, textarea { font: inherit; border-radius: 9px; border: 1px solid var(--line); min-width: 0; }
+button, select { cursor: pointer; padding: 8px 14px; min-height: 44px; color: var(--green); background: #fff; font-weight: 550; }
+button:hover, select:hover { background: #e9f5f0; }
+button:focus-visible, select:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px solid #109376; outline-offset: 2px; }
+select { flex: 1; color: #113b31; padding-right: 4px; }
+.phase { background: #eef4f1; border-radius: 11px; padding: 3px; }
+.phase button { border: none; background: transparent; }
+.phase button[aria-pressed=true], #copyFeedback { color: #fff; background: var(--green); }
+.phase button:hover { text-decoration: underline; }
+#scope, #feedback p, footer { color: #526b63; }
+#scope { width: 100%; font-size: 14px; }
+#message:not(:empty), #error { margin-top: 12px; color: var(--green); }
+#error { color: #8f3216; }
+.tools { margin: 24px 0 12px; }
+.tools h2 { margin-right: auto; font-size: 19px; }
+.gx-report { margin-top: 0; }
+.gx-report details, .gx-report .gx-part { background: white; }
+.gx-report summary { cursor: pointer; }
+#feedback { margin: 32px 0; scroll-margin-top: 15px; }
+#feedback h2 { font-size: 20px; }
+#feedback p { margin: 6px 0 16px; }
+#template { display: block; width: 100%; padding: 12px; color: #354e47; background: #f6f9f8; margin-bottom: 12px; resize: vertical; }
+#copied { margin-left: 10px; }
+footer { padding-bottom: 32px; font-size: 13px; }
+@media (max-width: 840px) {
+  .controls label { width: 100%; }
+  .controls select { width: 100%; flex: 1 0 100%; }
+  .controls .phase { flex: 1; }
+  .phase button { flex: 1; }
+}
+@media (max-width: 680px) {
+  nav { min-height: 60px; gap: 14px; font-size: 13px; }
+  .brand { font-size: 19px; gap: 5px; }
+  .brand img { width: 29px; }
+  .brand span { font-size: 11px; }
+  .hero { margin: 16px 0; padding: 23px 18px; border-radius: 16px; }
+  .hero div { width: 100%; }
+  .hero small { font-size: 11px; }
+  .hero p { font-size: 14px; max-width: 95%; }
+  #orbit { width: 29%; height: 53%; top: 3%; opacity: .8; mask-image: radial-gradient(ellipse, black 44%, transparent 76%); }
+  .tools, .controls { gap: 8px; }
+  .controls, #feedback { padding: 16px; }
+  .tools h2 { width: 100%; }
+  .tools button { flex: 1; }
+  button { font-size: 14px; padding-inline: 9px; }
+  #share { margin-left: auto; }
+}
+@media (max-width: 390px) {
+  .brand span { display: none; }
+  .phase { min-width: 100%; }
+  #share { width: 100%; }
+}
+@media (max-width: 370px) {
+  #orbit { display: none; }
+}
+@media print {
+  header, footer, .hero, .tools, .controls, #message, #feedback { display: none; }
+  main { width: 100%; }
+}
